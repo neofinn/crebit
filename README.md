@@ -52,3 +52,9 @@ node scripts/check-ledger.js /path/to/trusted-checkpoint.json
 The CLI opens the database read-only, accepts legitimate later appends and exits nonzero on a mismatch. Set `CREBIT_DB` to check an offline copy (use a consistent SQLite backup). Without a saved checkpoint it verifies internal consistency only. Repeat exports to cover later activity. A checkpoint held only beside the database is not independent evidence.
 
 **Limits:** This is a centralized, tamper-evident financial journal, not a public blockchain, cryptocurrency or legal ownership token. A privileged operator can replace files, balances, code and local receipts; the separately saved checkpoint detects changes to its committed prefix, not fraudulent new entries. The chain does not authenticate loan terms, borrower profiles, bank links or all application tables. Production would need independent controls, protected backups and external, durable checkpoint publication. The demo's locally stored vault key is not an independent trust anchor.
+
+## Lender exchange board
+
+The home board lists only requests still accepting contributions. Pending means requested minus funded (not available-to-draw escrow). The displayed term starts on the first draw; afterwards it counts days to the original term's calendar maturity. Lenders may edit the contribution or use the suggested amount (at most ₹10,000, the funding gap, and the available wallet balance). Clicking **Fund ₹…** executes that exact demo commitment using the transactional funding API. Fully funded requests leave the board but remain in portfolios.
+
+`preview/exchange-board.html` is the standalone, simulated board. Rebuild it with `(cd web && node scripts/preview.mjs)`. It contains fictional requests and does not call the API.

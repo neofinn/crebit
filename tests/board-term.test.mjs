@@ -1,0 +1,2 @@
+import assert from 'node:assert/strict';import {test} from 'node:test';import {remainingTerm} from '../web/src/board/terms.js';
+test('undrawn term, clamped maturity, elapsed term',()=>{assert.equal(remainingTerm({term_months:24}),'24 mo');const l={disbursed_at:'2024-01-31 00:00:00',term_months:1};assert.equal(remainingTerm(l,Date.parse('2024-02-27T00:00:00Z')),'2 days');assert.equal(remainingTerm(l,Date.parse('2024-03-01T00:00:00Z')),'Term ended');});

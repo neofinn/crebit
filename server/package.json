@@ -1,0 +1,22 @@
+{
+  "name": "crebit-server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node --env-file-if-exists=.env src/index.js",
+    "dev": "node --watch src/index.js",
+    "seed": "node src/seed.js",
+    "test": "node --test test/*.test.js",
+    "ledger:verify": "node scripts/check-ledger.js",
+    "sandbox:smoke": "node --env-file-if-exists=.env scripts/sandbox-smoke.js"
+  },
+  "dependencies": {
+    "bcryptjs": "^3.0.3",
+    "better-sqlite3": "^13.2.0",
+    "express": "^5.3.0",
+    "jsonwebtoken": "^9.0.3",
+    "plaid": "^53.0.0",
+    "zod": "^4.6.7"
+  }
+}

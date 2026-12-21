@@ -1,1 +1,54 @@
-# crebit
+# Crebit
+
+A local INR peer-to-peer lending exchange prototype. Use fictional information only. Optional Plaid Sandbox connection uses fictional US bank data only. No real bank connections, money transfers, custody, identity verification or CIBIL checks are performed.
+
+## Run locally
+
+Use Node 22.12+ and npm. From the repository root:
+
+```sh
+(cd server && npm ci && npm run seed)
+(cd web && npm ci && npm run build)
+(cd server && npm start)
+```
+
+The release ZIP already includes a built web app; only `cd server && npm ci && npm run seed && npm start` is required when using the archive. Open **http://localhost:4000**. Express serves the React build and the API. To develop with hot reload, also run `npm run dev` in `web` and visit `http://localhost:5173`.
+
+The seed creates fictional accounts: borrower `asha@crebit.test` and lender `meera@crebit.test`, both with the demo password `password123`. Use separate browser profiles to try both roles. Do not expose the seeded server publicly.
+
+## Try the exchange
+
+1. As a borrower, complete a fictional credit profile, then post an amount, annual interest rate, term, repayment frequency and purpose.
+2. As a lender, add demo money under Wallet, visit a request and fund any part of its remaining gap. The ledger debits your wallet; the money remains held, not drawn.
+3. As the borrower, draw some or all of the held amount. Or wait: reaching the target does not automatically disburse anything. Later commitments and draws are possible while there is capacity.
+4. An undrawn request can be cancelled to refund commitments. Principal repayments from the demo wallet are allocated to lenders. Interest schedules are illustrative, not a servicing or collection system.
+
+## Data & verification
+
+The Express server uses SQLite transactions and integer paise. Private profiles and balances persist in `server/data` (ignored by Git). Public listings include self-reported credit information. Use fictional names and addresses only. JWT sessions expire and, by default, restart with a fresh signing key each time the server starts.
+
+Run API tests with `(cd server && npm test)`. They use temporary databases, not your demo data. Run `npm run build` in `web` to verify the browser bundle.
+
+This is **not a live lending product**. Before handling real applicants or money, obtain jurisdiction-specific legal/compliance review of the lending and funds-holding model, appropriate regulated partners, verified onboarding, privacy controls, settlement reconciliation and security review.
+
+## Connect Plaid Sandbox (optional)
+
+In `server/`, provision `PLAID_ENV=sandbox`, `PLAID_CLIENT_ID` and `PLAID_SECRET` using your server secret settings, or run `plaid keys write --env sandbox --gitignore` with a signed-in Plaid CLI. Alternatively set those variables privately in `server/.env` (owner read/write only). Never share or commit that file. No keys or connected Items are included in this artifact. Restart the server after configuration. Other environments are rejected.
+
+1. Run `npm run sandbox:smoke` in `server/` to create a disposable Sandbox Item, fetch its test accounts and remove it. This is an API test, not a browser Link test.
+2. Sign in to Crebit and open **Wallet → Connect test bank → Open Plaid Link**. Use a non-OAuth test institution (e.g. First Platypus Bank) and Plaid's published Sandbox persona `user_good` / `pass_good`. Never enter real bank credentials. Link needs internet access.
+3. The wallet shows masked account summaries. Use **Reconnect** if bank login is required, or **Disconnect** to remove the Sandbox Item. Linking never credits a wallet or triggers a loan draw.
+
+## Ledger receipts and verification
+
+Each financial journal entry has a unique SHA-256 receipt committing to its predecessor, row ID, user and loan IDs, type, signed paise amount, resulting balance, note and timestamp. SQLite triggers issue receipts atomically with journal inserts and reject normal edits/deletes. On startup and before issuing a checkpoint the verifier recomputes the journal, compares stored receipts, and reconciles wallet balances. For an existing database the first migration establishes a baseline from its current entries, not proof that earlier history was authentic. Back up existing data first.
+
+**Wallet → Verify & download checkpoint** saves a small JSON receipt without customer details. Keep it on a different device or in independently controlled write-once storage. To verify later using a trusted copy of this release, from `server/`:
+
+```sh
+node scripts/check-ledger.js /path/to/trusted-checkpoint.json
+```
+
+The CLI opens the database read-only, accepts legitimate later appends and exits nonzero on a mismatch. Set `CREBIT_DB` to check an offline copy (use a consistent SQLite backup). Without a saved checkpoint it verifies internal consistency only. Repeat exports to cover later activity. A checkpoint held only beside the database is not independent evidence.
+
+**Limits:** This is a centralized, tamper-evident financial journal, not a public blockchain, cryptocurrency or legal ownership token. A privileged operator can replace files, balances, code and local receipts; the separately saved checkpoint detects changes to its committed prefix, not fraudulent new entries. The chain does not authenticate loan terms, borrower profiles, bank links or all application tables. Production would need independent controls, protected backups and external, durable checkpoint publication. The demo's locally stored vault key is not an independent trust anchor.

@@ -25,6 +25,7 @@ export function LoanDetail() {
   const [err, setErr] = useState('');
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
 
   const load = useCallback(() => api('GET', `/api/loans/${id}`).then(setLoan).catch((e) => setErr(e.message)), [id]);
   useEffect(() => { load(); }, [load, user?.id]);
@@ -117,7 +118,7 @@ export function LoanDetail() {
       {loan.disbursements.length > 0 && section('trend', 'Draws', <table><thead><tr><th>Date</th><th className="r">Amount</th></tr></thead><tbody>{loan.disbursements.map((d) => <tr key={d.id}><td>{d.created_at}</td><td className="r num">{money(d.amount)}</td></tr>)}</tbody></table>)}
       {section('calendar', 'Repayment schedule', <><p className="muted small pad">Illustration based on {loan.amount_disbursed > 0 ? 'the amount drawn' : 'the full requested amount'}.</p><table><thead><tr><th>#</th><th className="r">Due (month)</th><th className="r">Payment</th></tr></thead><tbody>{loan.schedule.map((s) => <tr key={s.n}><td>{s.n}</td><td className="r">{s.dueMonth}</td><td className="r num">{money(s.amount)}</td></tr>)}</tbody></table></>)}
 
-      {canCancel && <button className="btn ghost" disabled={busy} onClick={() => { if (window.confirm('Cancel this request? Held money goes back to lenders.')) act(() => api('POST', `/api/loans/${loan.id}/cancel`), 'Request cancelled and held funds returned to lenders.'); }}>Cancel request & return held funds</button>}
+      {canCancel && <button className="btn ghost" disabled={busy} onClick={() => { if (!cancelling) return setCancelling(true); setCancelling(false); act(() => api('POST', `/api/loans/${loan.id}/cancel`), 'Request cancelled and held funds returned to lenders.'); }}>{cancelling ? 'Tap again to cancel this request' : 'Cancel request & return held funds'}</button>}
       {canFund && <div className="action-bar"><Link className="btn primary wide" to="/loans" state={{ select: [loan.id], confirm: true }}>Lend to this borrower</Link></div>}
       {!user && gap > 0 && ['open', 'disbursed'].includes(loan.status) && <div className="action-bar"><Link className="btn primary wide" to="/login">Sign in to lend</Link></div>}
     </div>

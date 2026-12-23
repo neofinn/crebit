@@ -69,6 +69,8 @@ The app is designed for phones first, with tabs along the bottom. On wide screen
 
 `preview/exchange-board.html` is the standalone, simulated loan list. Rebuild it with `(cd web && node scripts/preview.mjs)`. It contains fictional requests and does not call the API.
 
+`preview/crebit-app.html` is the whole app in one file, with a switcher between fictional lenders and borrowers. It needs no server: `web/src/demo/bank.js` keeps the data in memory and follows the server's rules, and `tests/demo.test.mjs` checks the two agree. Rebuild it with `(cd web && node scripts/demo.mjs)`. `tests/demo_smoke.py` taps through it and also needs no server.
+
 ## Browser tests
 
 `tests/browser_smoke.py`, `tests/us_market_smoke.py` and `tests/mobile_ui_smoke.py` use Playwright for Python. Run each one against its own freshly seeded, disposable database, and set `CREBIT_TEST_URL` to the server's address.

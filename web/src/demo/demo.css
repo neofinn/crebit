@@ -1,0 +1,6 @@
+:root { color-scheme: light; }
+.demo-bar { display: flex; align-items: center; gap: 6px; padding: 8px 12px; overflow-x: auto; background: var(--dark); color: #fff; scrollbar-width: none; }
+.demo-bar span { flex: none; margin-right: 4px; font-size: 13px; color: #C9CCD8; }
+.demo-bar button { flex: 1 0 auto; max-width: 150px; min-height: 44px; padding: 4px 12px; border: 1px solid #4A4D5E; border-radius: 10px; background: none; color: #fff; font-size: 13px; font-weight: 700; line-height: 1.25; }
+.demo-bar small { display: block; font-weight: 500; color: #C9CCD8; }
+.demo-bar [aria-pressed=true] { background: #fff; color: var(--ink); } .demo-bar [aria-pressed=true] small { color: var(--ink-soft); }

@@ -5,7 +5,7 @@ const TOKEN_KEY = 'crebit_token';
 export const getToken = () => localStorage.getItem(TOKEN_KEY);
 export const setToken = (t) => (t ? localStorage.setItem(TOKEN_KEY, t) : localStorage.removeItem(TOKEN_KEY));
 
-export async function api(method, url, body) {
+async function http(method, url, body) {
   const res = await fetch(url, {
     method,
     headers: { 'content-type': 'application/json', ...(getToken() ? { authorization: `Bearer ${getToken()}` } : {}) },
@@ -15,6 +15,11 @@ export async function api(method, url, body) {
   if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
   return data;
 }
+
+let transport = http;
+/** The standalone demo replaces the server with an in-page one. */
+export const setTransport = (send) => { transport = send; };
+export const api = (method, url, body) => transport(method, url, body);
 
 /* Money helpers — the API uses paise or cents; the UI uses rupees or dollars. */
 export const toMinor = (major) => Math.round(Number(major) * 100);

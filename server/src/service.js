@@ -137,6 +137,38 @@ export function fundLoan(loanId, lenderId, amount) {
   });
 }
 
+/** Fund several loans at once. If any one fails, none of them are funded. */
+export function fundMany(lenderId, items) {
+  if (!Array.isArray(items) || items.length < 1 || items.length > 100) throw err(400, 'Choose between 1 and 100 loans');
+  if (new Set(items.map((i) => i?.loanId)).size !== items.length) throw err(400, 'Each loan can be chosen only once');
+  return tx(() => items.map((i) => {
+    if (!Number.isSafeInteger(i?.loanId)) throw err(400, 'Invalid loan');
+    try { return fundLoan(i.loanId, lenderId, i.amount); }
+    catch (e) { throw err(e.status || 500, `Loan #${i.loanId}: ${e.message}. No loans were funded`); }
+  }));
+}
+
+/* ------------------------------------------------------------------ */
+/* Portfolio                                                           */
+/* ------------------------------------------------------------------ */
+
+export function lenderPortfolio(lenderId) {
+  const commitments = db.prepare(`
+    SELECT c.*, l.title, l.status AS loan_status, l.annual_rate_bps, l.term_months, u.name AS borrower_name,
+      COALESCE((SELECT SUM(g.amount) FROM ledger g WHERE g.user_id = c.lender_id AND g.loan_id = c.loan_id AND g.type = 'principal_repaid'), 0) AS loan_repaid
+    FROM commitments c JOIN loans l ON l.id = c.loan_id JOIN users u ON u.id = l.borrower_id
+    WHERE c.lender_id = ? ORDER BY c.id DESC`).all(lenderId);
+  const { received } = db.prepare(`SELECT COALESCE(SUM(amount), 0) AS received FROM ledger
+    WHERE user_id = ? AND type = 'principal_repaid' AND created_at >= date('now', 'start of month')`).get(lenderId);
+  return { commitments, receivedThisMonth: received };
+}
+
+export const borrowerPortfolio = (borrowerId) => ({
+  loans: listLoans({ borrowerId }).map((l) => ({
+    ...l, amount_repaid: db.prepare('SELECT COALESCE(SUM(amount), 0) AS n FROM payments WHERE loan_id = ?').get(l.id).n,
+  })),
+});
+
 /* ------------------------------------------------------------------ */
 /* Disbursement — borrower pulls whatever is currently available       */
 /* ------------------------------------------------------------------ */

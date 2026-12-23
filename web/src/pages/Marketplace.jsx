@@ -1,22 +1,27 @@
-import {useCallback,useEffect,useRef,useState} from 'react';
-import {Link} from 'react-router-dom';
-import {api} from '../api.js';
-import {useAuth} from '../auth.jsx';
-import {Board} from '../board/Board.jsx';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Link, useLocation } from 'react-router-dom';
+import { api } from '../api.js';
+import { useAuth } from '../auth.jsx';
+import { Board } from '../board/Board.jsx';
 
-export function Marketplace(){
-  const {user,refresh}=useAuth(), [loans,setLoans]=useState([]),[loading,L]=useState(true),[error,E]=useState('');
-  const generation=useRef(0), currency=user?.currency;
-  const reload=useCallback(async()=>{
-    const seq=++generation.current; L(true); E('');
-    try{const rows=await api('GET',`/api/loans?status=open${currency?`&currency=${currency}`:''}`);if(seq===generation.current)setLoans(rows);}
-    catch(e){if(seq===generation.current)E(e.message);}
-    finally{if(seq===generation.current)L(false);}
-  },[currency]);
-  useEffect(()=>{reload();return ()=>{generation.current++;};},[reload,user?.id]);
-  async function fund(id,amount){
-    try{const loan=await api('POST',`/api/loans/${id}/fund`,{amount});setLoans(rows=>rows.map(l=>l.id===id?loan:l));}
-    finally{await Promise.all([reload(),refresh()]);}
+export function Marketplace() {
+  const { user, loading: signingIn, refresh } = useAuth();
+  const { state, key } = useLocation();
+  const [loans, setLoans] = useState([]), [loading, setLoading] = useState(true), [error, setError] = useState('');
+  const generation = useRef(0), currency = user?.currency;
+  const reload = useCallback(async () => {
+    const seq = ++generation.current; setLoading(true); setError('');
+    try { const rows = await api('GET', `/api/loans?status=open${currency ? `&currency=${currency}` : ''}`); if (seq === generation.current) setLoans(rows); }
+    catch (e) { if (seq === generation.current) setError(e.message); }
+    finally { if (seq === generation.current) setLoading(false); }
+  }, [currency]);
+  useEffect(() => { if (!signingIn) reload(); return () => { generation.current++; }; }, [reload, signingIn, user?.id]);
+  async function lend(items) {
+    try { await api('POST', '/api/loans/fund-many', { items }); }
+    finally { await Promise.all([reload(), refresh()]); }
   }
-  return <Board loans={loans} user={user} onFund={fund} onReload={reload} loading={loading} loadError={error} detail={l=><Link to={`/loans/${l.id}`}>{l.title}</Link>}/>;
+  return <Board key={key} loans={loans} user={user} onLend={lend} onReload={reload} loading={loading} loadError={error} preset={state ?? undefined}
+    detail={(l) => <Link to={`/loans/${l.id}`}>{l.title}</Link>}
+    addMoney={<Link className="btn primary wide" to="/wallet">Add money</Link>}
+    signIn={<Link className="btn primary wide" to="/login">Sign in to lend</Link>} />;
 }

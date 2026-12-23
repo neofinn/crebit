@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api, toMinor } from '../api.js';
+import { PageHead } from '../components.jsx';
 import { marketFor } from '../markets.js';
 import { useAuth } from '../auth.jsx';
 
@@ -16,7 +17,7 @@ export function PostLoan() {
 
   if (!profile) {
     return (
-      <div className="page-narrow" style={{ margin: '0 auto' }}>
+      <div className="stack narrow">
         <div className="empty">
           <h3>Set up your credit profile first</h3>
           <p>Lenders need your {market.scoreText}, income and address before they can fund you.</p>
@@ -42,14 +43,9 @@ export function PostLoan() {
   }
 
   return (
-    <div className="page-narrow" style={{ margin: '0 auto' }}>
-      <div className="heading-row">
-        <div>
-          <h1>Post a loan request</h1>
-          <p>Tell lenders exactly what you need and the terms you're offering. You can draw funds as they come in, or wait until the full amount is funded.</p>
-        </div>
-      </div>
-      <form className="form sheet" style={{ padding: 28 }} onSubmit={submit}>
+    <div className="stack narrow">
+      <PageHead title="Post a loan request" sub="Set the amount and terms you want. You can draw money as it comes in, or wait until the full amount is funded." />
+      <form className="form card" onSubmit={submit}>
         {err && <div className="error-box">{err}</div>}
         <div className="field"><label>Title</label><input required value={f.title} onChange={set('title')} placeholder="e.g. Shop expansion" maxLength={80} /></div>
         <div className="field"><label>What is it for?</label><textarea rows={2} value={f.purpose} onChange={set('purpose')} placeholder="A short note lenders will see" /></div>

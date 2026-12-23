@@ -97,6 +97,11 @@ app.post('/api/loans', auth, wrap((req) => {
 
 app.post('/api/loans/:id/cancel', auth, wrap((req) => svc.cancelLoan(Number(req.params.id), req.user.id)));
 
+app.post('/api/loans/fund-many', auth, wrap((req) => {
+  if (req.user.role !== 'lender') throw Object.assign(new Error('Only lenders can fund loans'), { status: 403 });
+  return { loans: svc.fundMany(req.user.id, req.body?.items) };
+}));
+
 app.post('/api/loans/:id/fund', auth, wrap((req) => {
   if (req.user.role !== 'lender') throw Object.assign(new Error('Only lenders can fund loans'), { status: 403 });
   return svc.fundLoan(Number(req.params.id), req.user.id, req.body?.amount);
@@ -109,16 +114,8 @@ app.post('/api/loans/:id/settle', auth, wrap((req) =>
   svc.settleLoan(Number(req.params.id), req.user.id, req.body?.amount ?? null)));
 
 /* ---------------- Portfolio ---------------- */
-app.get('/api/portfolio', auth, wrap((req) => {
-  if (req.user.role === 'lender') {
-    const commitments = db.prepare(`
-      SELECT c.*, l.title, l.status AS loan_status, l.annual_rate_bps, l.term_months, u.name AS borrower_name
-      FROM commitments c JOIN loans l ON l.id = c.loan_id JOIN users u ON u.id = l.borrower_id
-      WHERE c.lender_id = ? ORDER BY c.id DESC`).all(req.user.id);
-    return { commitments };
-  }
-  return { loans: svc.listLoans({ borrowerId: req.user.id }) };
-}));
+app.get('/api/portfolio', auth, wrap((req) =>
+  req.user.role === 'lender' ? svc.lenderPortfolio(req.user.id) : svc.borrowerPortfolio(req.user.id)));
 
 /* ---------------- Serve built frontend (if present) ---------------- */
 const dist = path.join(__dirname, '..', '..', 'web', 'dist');

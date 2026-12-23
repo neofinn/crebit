@@ -20,8 +20,17 @@ export async function api(method, url, body) {
 export const toMinor = (major) => Math.round(Number(major) * 100);
 /** A formatter for one currency: moneyIn('USD')(1250) is "$12.50". */
 export const moneyIn = (currency = 'INR') => {
-  const format = new Intl.NumberFormat(marketFor(currency).locale, { style: 'currency', currency, minimumFractionDigits: 0, maximumFractionDigits: 2 });
-  return (minor) => format.format(minor / 100);
+  const format = (digits) => new Intl.NumberFormat(marketFor(currency).locale, { style: 'currency', currency, minimumFractionDigits: digits, maximumFractionDigits: digits });
+  const whole = format(0), exact = format(2);
+  return (minor) => (minor % 100 === 0 ? whole : exact).format(minor / 100);
 };
+/** Always two decimals, split so the UI can dim them: { whole: '₹3,991', fraction: '.32' }. */
+export const moneyParts = (currency = 'INR', minor) => {
+  const parts = new Intl.NumberFormat(marketFor(currency).locale, { style: 'currency', currency }).formatToParts(minor / 100);
+  const isFraction = (p) => p.type === 'decimal' || p.type === 'fraction';
+  const join = (list) => list.map((p) => p.value).join('');
+  return { whole: join(parts.filter((p) => !isFraction(p))), fraction: join(parts.filter(isFraction)) };
+};
+export const loanRef = (id) => `LN-${String(id).padStart(4, '0')}`;
 export const fmtRate = (bps) => `${(bps / 100).toFixed(bps % 100 === 0 ? 0 : 2)}% p.a.`;
-export const freqLabel = { monthly: 'Monthly', quarterly: 'Quarterly', bullet: 'Bullet (one payment at end)' };
+export const freqLabel = { monthly: 'Monthly', quarterly: 'Quarterly', bullet: 'One payment' };

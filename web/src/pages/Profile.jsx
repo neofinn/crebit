@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api, toMinor } from '../api.js';
+import { PageHead } from '../components.jsx';
 import { marketFor } from '../markets.js';
 import { useAuth } from '../auth.jsx';
 
@@ -47,15 +48,9 @@ export function Profile() {
   }
 
   return (
-    <div className="page-narrow" style={{ margin: '0 auto' }}>
-      <div className="heading-row">
-        <div>
-          <h1>Your credit profile</h1>
-          <p>Use fictional details only. Requests show your city, self-reported {market.scoreText} and income, not your street address. Scores are not verified.</p>
-        </div>
-        {profile?.cibil_score != null && <span className="stamp-note">{market.score} {profile.cibil_score}</span>}
-      </div>
-      <form className="form sheet" style={{ padding: 28 }} onSubmit={submit}>
+    <div className="stack narrow">
+      <PageHead title="Credit profile" back="/account" sub={`Use fictional details only. Requests show your city, self-reported ${market.scoreText} and income, not your street address. Scores are not verified.`} />
+      <form className="form card" onSubmit={submit}>
         {err && <div className="error-box">{err}</div>}
         {msg && <div className="success-box">{msg}</div>}
         <div className="row">

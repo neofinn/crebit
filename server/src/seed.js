@@ -63,6 +63,22 @@ const l6 = svc.createLoan(sam, { title: 'Coffee roaster', purpose: 'A larger roa
 svc.fundLoan(l6.id, grace, 500_000);
 svc.disburse(l6.id, sam, 200_000, 'Demo account');
 
+// More open requests, so lending across several loans can be tried
+const openRequests = [
+  ['anita@crebit.test', 'Anita Das', 'IN', 742, 'Kolkata', 'West Bengal', '700001', 'Tailoring machines', 10_000_000, 1250, 12, 'quarterly', 7_500_000],
+  ['imran@crebit.test', 'Imran Sheikh', 'IN', 764, 'Hyderabad', 'Telangana', '500001', 'Bakery oven', 15_000_000, 1575, 6, 'monthly', 9_000_000],
+  ['kavya@crebit.test', 'Kavya Nair', 'IN', 801, 'Kochi', 'Kerala', '682001', 'Course fees', 8_000_000, 1100, 9, 'bullet', 2_000_000],
+  ['dev@crebit.test', 'Dev Patel', 'IN', 718, 'Surat', 'Gujarat', '395003', 'Solar panels', 20_000_000, 1725, 18, 'monthly', 0],
+  ['maria@crebit.test', 'Maria Lopez', 'US', 702, 'Denver', 'Colorado', '80202', 'Food truck repair', 450_000, 1325, 12, 'monthly', 0],
+  ['ben@crebit.test', 'Ben Wright', 'US', 768, 'Portland', 'Oregon', '97201', 'Workshop tools', 300_000, 950, 6, 'quarterly', 0],
+];
+for (const [email, name, country, cibilScore, city, state, pincode, title, amountRequested, annualRateBps, termMonths, paymentFrequency, funded] of openRequests) {
+  const id = mk(email, name, 'borrower', country);
+  svc.upsertProfile(id, { fullName: name, cibilScore, monthlyIncome: country === 'IN' ? 5_500_000 : 480_000, employmentType: 'self_employed', addressLine: '1 Example Street', city, state, pincode });
+  const loan = svc.createLoan(id, { title, amountRequested, annualRateBps, termMonths, paymentFrequency });
+  if (funded) svc.fundLoan(loan.id, vikram, funded);
+}
+
 console.log('Seeded. Demo accounts (password: password123):');
 console.log('  borrowers: asha@crebit.test, rohit@crebit.test (India), sam@crebit.test (US)');
 console.log('  lenders:   meera@crebit.test, vikram@crebit.test (India), grace@crebit.test (US)');

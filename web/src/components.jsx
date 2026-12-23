@@ -1,6 +1,7 @@
 import { Link, NavLink, Outlet } from 'react-router-dom';
 import { useAuth } from './auth.jsx';
-import { moneyIn } from './api.js';
+import { moneyIn, moneyParts } from './api.js';
+import { Icon } from './icons.jsx';
 
 export function EscrowBar({ loan }) {
   const money = moneyIn(loan.currency);
@@ -33,38 +34,48 @@ export function StatusTag({ status }) {
   return <span className={`tag ${status}`}>{status}</span>;
 }
 
-export function Layout() {
-  const { user, logout } = useAuth();
+/** Money with the decimals dimmed. */
+export function Amount({ value, currency }) {
+  const { whole, fraction } = moneyParts(currency, value);
+  return <span className="num">{whole}<span className="fraction">{fraction}</span></span>;
+}
+
+export function PageHead({ title, sub, back }) {
   return (
-    <div className="shell">
+    <div className="page-head">
+      <div className="page-title">{back && <Link to={back} className="icon-btn" aria-label="Back"><Icon name="back" /></Link>}<h1>{title}</h1></div>
+      {sub && <p className="muted">{sub}</p>}
+    </div>
+  );
+}
+
+const TABS = {
+  lender: [['/', 'Dashboard', 'dashboard'], ['/loans', 'Live Loans', 'live'], ['/portfolio', 'Portfolio', 'portfolio'], ['/wallet', 'Wallet', 'wallet'], ['/account', 'Account', 'account']],
+  borrower: [['/', 'Dashboard', 'dashboard'], ['/loans', 'Live Loans', 'live'], ['/post', 'Borrow', 'plus'], ['/portfolio', 'My Loans', 'portfolio'], ['/account', 'Account', 'account']],
+};
+
+export function Layout() {
+  const { user } = useAuth();
+  return (
+    <div className={`shell ${user ? 'has-tabs' : ''}`}>
       <header className="topbar">
         <Link to="/" className="brand">Crebit<i /></Link>
-        <nav className="nav">
-          <NavLink to="/" end>Marketplace</NavLink>
-          {user?.role === 'borrower' && <>
-            <NavLink to="/profile">Credit profile</NavLink>
-            <NavLink to="/post">Post a request</NavLink>
-          </>}
-          {user && <NavLink to="/portfolio">Portfolio</NavLink>}
-          {user && <NavLink to="/wallet">Wallet</NavLink>}
-        </nav>
-        <div className="topbar-right">
-          {user ? (
-            <>
-              <div className="wallet-pill"><span>Wallet</span><b className="num">{moneyIn(user.currency)(user.walletBalance)}</b></div>
-              <span className="muted">{user.name}</span>
-              <button className="btn ghost small" onClick={logout}>Sign out</button>
-            </>
-          ) : (
-            <>
-              <Link className="btn ghost small" to="/login">Sign in</Link>
-              <Link className="btn primary small" to="/register">Create account</Link>
-            </>
-          )}
-        </div>
+        {user ? (
+          <>
+            <nav className="tabs" aria-label="Main">
+              {TABS[user.role].map(([to, label, icon]) => <NavLink key={to} to={to} end={to === '/'}><Icon name={icon} size={22} /><span>{label}</span></NavLink>)}
+            </nav>
+            <Link to="/wallet" className="wallet-pill" aria-label="Wallet balance"><Icon name="wallet" size={16} /><b><Amount value={user.walletBalance} currency={user.currency} /></b></Link>
+          </>
+        ) : (
+          <div className="topbar-right">
+            <Link className="btn ghost small" to="/login">Sign in</Link>
+            <Link className="btn primary small" to="/register">Create account</Link>
+          </div>
+        )}
       </header>
       <main className="page"><Outlet /></main>
-      <footer className="footer-note">Crebit is a demo exchange. Funds are simulated; no real money moves.</footer>
+      <footer className="footer-note">Crebit is a demo. Money is simulated; nothing real moves.</footer>
     </div>
   );
 }

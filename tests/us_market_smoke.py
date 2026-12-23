@@ -22,21 +22,26 @@ with sync_playwright() as playwright:
         p = page(width); p.goto(base + '/login')
         p.locator('[type=email]').fill(email + '@crebit.test'); p.locator('[type=password]').fill('password123')
         p.get_by_role('button', name='Sign in', exact=True).click()
-        expect(p.get_by_role('button', name='Sign out')).to_be_visible()
+        expect(p.get_by_role('link', name='Wallet balance')).to_be_visible()
         return p
+
+    def tab(p, name):
+        p.get_by_role('navigation', name='Main').get_by_role('link', name=name, exact=True).click()
 
     def figure(p, label):
         return p.locator('.figure').filter(has=p.get_by_text(label, exact=True)).locator('.v')
 
     lender = login('grace', 1200)
-    card = lender.locator('article.request').filter(has_text='Coffee roaster')
+    tab(lender, 'Live Loans')
+    card = lender.locator('article.loan-card').filter(has_text='Coffee roaster')
     expect(card).to_contain_text('$12,000'); expect(card).to_contain_text('$7,000')
     expect(lender.get_by_text('Shop expansion', exact=True)).to_have_count(0)
-    card.get_by_role('spinbutton').fill('1500'); card.get_by_role('button', name='Fund $1,500', exact=True).click()
-    expect(lender.get_by_role('status')).to_contain_text('$1,500 committed')
+    card.get_by_role('button', name='Add Coffee roaster').click(); lender.get_by_role('button', name='Continue').click()
+    lender.get_by_label('I want to lend up to').fill('1500'); lender.get_by_role('button', name='Lend $1,500', exact=True).click()
+    expect(lender.get_by_role('status')).to_contain_text('$1,500 lent across 1 loan')
 
     borrower = login('sam', 390)
-    borrower.get_by_text('Coffee roaster', exact=True).click()
+    tab(borrower, 'My Loans'); borrower.get_by_role('link', name='Coffee roaster').click()
     expect(borrower.locator('.escrow-legend .held')).to_contain_text('$4,500')
     borrower.get_by_placeholder('All held', exact=False).fill('1000')
     borrower.locator('select').select_option(label='Demo account')
@@ -44,7 +49,7 @@ with sync_playwright() as playwright:
     expect(borrower.locator('.escrow-legend .held')).to_contain_text('$3,500')
     assert borrower.evaluate('document.documentElement.scrollWidth <= innerWidth'), 'Mobile page overflows'
 
-    lender.get_by_role('link', name='Wallet', exact=True).click()
+    tab(lender, 'Wallet')
     for label, value in [('Held now', '$3,500'), ('Received from lenders', '$6,500'), ('Released to borrowers', '$3,000'), ('Refunded to lenders', '$0')]:
         expect(figure(lender, label)).to_have_text(value)
     expect(lender.get_by_text('Escrow matches every lender commitment.')).to_be_visible()

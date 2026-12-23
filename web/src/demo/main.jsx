@@ -4,12 +4,11 @@ import { MemoryRouter, Navigate, Route, Routes, useLocation, useNavigate } from 
 import { api, setTransport } from '../api.js';
 import { Ctx } from '../auth.jsx';
 import { Layout, PageHead } from '../components.jsx';
-import { Account, Calculator } from '../pages/Account.jsx';
-import { Dashboard } from '../pages/Dashboard.jsx';
+import { Borrow } from '../pages/Borrow.jsx';
+import { Home } from '../pages/Home.jsx';
+import { Lend } from '../pages/Lend.jsx';
+import { Me } from '../pages/Me.jsx';
 import { LoanDetail } from '../pages/LoanDetail.jsx';
-import { Marketplace } from '../pages/Marketplace.jsx';
-import { Portfolio } from '../pages/Portfolio.jsx';
-import { PostLoan } from '../pages/PostLoan.jsx';
 import { Profile } from '../pages/Profile.jsx';
 import { Wallet } from '../pages/Wallet.jsx';
 import { createBank, seed } from './bank.js';
@@ -24,7 +23,7 @@ function start(saved) {
   // Keep a viewer's place and changes when a new version of the page loads.
   window.claude?.hot?.snapshot?.(() => ({ bank: bank.snapshot(), people, ...at }));
 
-  const OPTIONS = [[people.meera, 'Lender', 'India'], [people.asha, 'Borrower', 'India'], [people.grace, 'Lender', 'US'], [people.sam, 'Borrower', 'US']];
+  const OPTIONS = [[people.meera, 'Meera, a lender in India'], [people.asha, 'Asha, a borrower in India'], [people.grace, 'Grace, a lender in the US'], [people.sam, 'Sam, a borrower in the US']];
 
   function Demo() {
     const [me, setMe] = useState(at.me), [account, setAccount] = useState(null);
@@ -36,23 +35,18 @@ function start(saved) {
     const value = useMemo(() => ({ user: account?.user ?? null, profile: account?.profile ?? null, loading: !account, refresh, logout() {} }), [account, refresh]);
     return (
       <Ctx.Provider value={value}>
-        <div className="demo-bar" role="group" aria-label="View Crebit as">
-          <span>View as</span>
-          {OPTIONS.map(([id, role, place]) => <button type="button" key={id} aria-pressed={me === id} onClick={() => become(id)}>{role}<small>{place}</small></button>)}
-        </div>
+        <label className="demo-bar">View as <select aria-label="Use Crebit as" value={me} onChange={(e) => become(Number(e.target.value))}>{OPTIONS.map(([id, who]) => <option key={id} value={id}>{who}</option>)}</select></label>
         {account && account.user.id === me && (
           <Routes>
             <Route element={<Layout />} key={me}>
-              <Route path="/" element={<Dashboard key={me} />} />
-              <Route path="/loans" element={<Marketplace />} />
+              <Route path="/" element={<Home key={me} />} />
+              <Route path="/lend" element={<Lend />} />
               <Route path="/loans/:id" element={<LoanDetail />} />
-              <Route path="/portfolio" element={<Portfolio />} />
               <Route path="/wallet" element={<Wallet />} />
-              <Route path="/account" element={<Account />} />
-              <Route path="/calculator" element={<Calculator />} />
-              <Route path="/post" element={<PostLoan />} />
+              <Route path="/me" element={<Me />} />
+              <Route path="/borrow" element={<Borrow />} />
               <Route path="/profile" element={<Profile />} />
-              <Route path="/bank" element={<div className="stack narrow"><PageHead title="Bank & ledger" back="/account" /><div className="empty"><h3>Only in the full app</h3><p>Linking a Plaid test bank and downloading a ledger checkpoint need the Crebit server.</p></div></div>} />
+              <Route path="/bank" element={<div className="narrow"><PageHead title="Test bank and ledger" back="/me" /><div className="empty"><h3>Only in the full app</h3><p>Linking a Plaid test bank and downloading a ledger checkpoint need the Crebit server.</p></div></div>} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Route>
           </Routes>

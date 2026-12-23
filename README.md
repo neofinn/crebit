@@ -61,7 +61,9 @@ The CLI opens the database read-only, accepts legitimate later appends and exits
 
 ## Interface
 
-The app is designed for phones first, with tabs along the bottom. On wide screens the tabs move to the top bar.
+The app is designed for phones first and has three places: **My money**, **Lend** (or **Borrow**) and **Me**.
+
+Its one recurring picture is a sum of money split by where it is. Colour always means the same thing: white is free, marigold is waiting in escrow, plum is with a borrower, stripes are not raised yet and green has come back. Lenders drag across what a loan still needs; borrowers fill in a sentence. `web/src/components.jsx` holds the picture and `web/src/styles.css` the colours.
 
 - **Live Loans** lists requests in the lender's currency that still need funding, with filtering, sorting and selection. **Available to fund** is requested minus funded. **Term left** starts on the first draw; before that it shows the full term.
 - **Confirm loan** lends up to one amount per selected loan. A loan that needs less gets only what it still needs. `POST /api/loans/fund-many` funds all selected loans in one transaction, so if any one fails, none are funded.

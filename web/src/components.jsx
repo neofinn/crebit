@@ -1,78 +1,59 @@
 import { Link, NavLink, Outlet } from 'react-router-dom';
 import { useAuth } from './auth.jsx';
-import { moneyIn, moneyParts } from './api.js';
-import { Icon } from './icons.jsx';
+import { moneyIn } from './api.js';
+
+export const firstName = (name) => name.split(' ')[0];
+export const STATUS = { open: 'Raising money', funded: 'Fully funded', disbursed: 'Money drawn', closed: 'Repaid', cancelled: 'Cancelled', defaulted: 'Defaulted' };
+
+/**
+ * Crebit's one recurring picture: a sum of money split by where it is.
+ * parts: [{ key, label, value, note }], where key (free, held, out, open, back) sets the colour.
+ */
+export function Track({ parts, currency }) {
+  const money = moneyIn(currency), shown = parts.filter((p) => p.value > 0);
+  return (
+    <div className="track">
+      <div className="track-bar" aria-hidden="true">{shown.map((p) => <i key={p.key} className={p.key} style={{ flexGrow: p.value }} />)}</div>
+      <dl>{parts.map((p) => <div key={p.key} className={p.key}><dt>{p.label}</dt><dd>{money(p.value)}</dd></div>)}</dl>
+    </div>
+  );
+}
+
+/** The same picture, stacked and tappable, for the home screen. */
+export function MoneyMap({ parts, currency, selected, onSelect }) {
+  const money = moneyIn(currency), total = parts.reduce((s, p) => s + p.value, 0);
+  return (
+    <div className="map" role="group" aria-label="Where the money is">
+      {parts.map((p) => (
+        <button type="button" key={p.key} className={p.key} aria-pressed={selected === p.key} style={{ flexGrow: total ? p.value / total : 1 }} onClick={() => onSelect(selected === p.key ? null : p.key)}>
+          <span>{p.label}<small>{p.note}</small></span><b>{money(p.value)}</b>
+        </button>
+      ))}
+    </div>
+  );
+}
 
 export function EscrowBar({ loan }) {
-  const money = moneyIn(loan.currency);
-  const total = loan.amount_requested;
-  const commitments = (loan.commitments ?? [{id:'total', amount:loan.amount_funded, amount_released:loan.amount_disbursed}]).filter((c) => c.status !== 'refunded');
-  const released = commitments.reduce((s, c) => s + c.amount_released, 0);
-  const held = commitments.reduce((s, c) => s + (c.amount - c.amount_released), 0);
-  const pending = Math.max(0, total - released - held);
-  return (
-    <div>
-      <div className="escrow-bar" role="img" aria-label={`${money(released)} released, ${money(held)} held, ${money(pending)} unfunded`}>
-        {commitments.map((c) => (
-          <span key={c.id} style={{ display: 'contents' }}>
-            {c.amount_released > 0 && <div className="seg released" style={{ width: `${(c.amount_released / total) * 100}%` }} />}
-            {c.amount - c.amount_released > 0 && <div className="seg held" style={{ width: `${((c.amount - c.amount_released) / total) * 100}%` }} />}
-          </span>
-        ))}
-        {pending > 0 && <div className="seg pending" style={{ width: `${(pending / total) * 100}%` }} />}
-      </div>
-      <div className="escrow-legend">
-        <span className="released"><i />Released to borrower {money(released)}</span>
-        <span className="held"><i />Held in escrow {money(held)}</span>
-        <span className="pending"><i />Still unfunded {money(pending)}</span>
-      </div>
-    </div>
-  );
+  const live = loan.commitments.filter((c) => c.status !== 'refunded');
+  const out = live.reduce((s, c) => s + c.amount_released, 0), held = live.reduce((s, c) => s + c.amount - c.amount_released, 0);
+  return <Track currency={loan.currency} parts={[
+    { key: 'out', label: 'Drawn', value: out }, { key: 'held', label: 'Waiting in escrow', value: held }, { key: 'open', label: 'Still needed', value: loan.amount_requested - out - held },
+  ]} />;
 }
 
-export function StatusTag({ status }) {
-  return <span className={`tag ${status}`}>{status}</span>;
+export function PageHead({ title, sub, back, backLabel = 'Back' }) {
+  return <div className="page-head">{back && <Link to={back} className="go-back">{backLabel}</Link>}<h1>{title}</h1>{sub && <p>{sub}</p>}</div>;
 }
-
-/** Money with the decimals dimmed. */
-export function Amount({ value, currency }) {
-  const { whole, fraction } = moneyParts(currency, value);
-  return <span className="num">{whole}<span className="fraction">{fraction}</span></span>;
-}
-
-export function PageHead({ title, sub, back }) {
-  return (
-    <div className="page-head">
-      <div className="page-title">{back && <Link to={back} className="icon-btn" aria-label="Back"><Icon name="back" /></Link>}<h1>{title}</h1></div>
-      {sub && <p className="muted">{sub}</p>}
-    </div>
-  );
-}
-
-const TABS = {
-  lender: [['/', 'Dashboard', 'dashboard'], ['/loans', 'Live Loans', 'live'], ['/portfolio', 'Portfolio', 'portfolio'], ['/wallet', 'Wallet', 'wallet'], ['/account', 'Account', 'account']],
-  borrower: [['/', 'Dashboard', 'dashboard'], ['/loans', 'Live Loans', 'live'], ['/post', 'Borrow', 'plus'], ['/portfolio', 'My Loans', 'portfolio'], ['/account', 'Account', 'account']],
-};
 
 export function Layout() {
   const { user } = useAuth();
+  const places = user?.role === 'borrower' ? [['/', 'My money'], ['/borrow', 'Borrow'], ['/me', 'Me']] : [['/', 'My money'], ['/lend', 'Lend'], ['/me', 'Me']];
   return (
-    <div className={`shell ${user ? 'has-tabs' : ''}`}>
+    <div className={`shell ${user ? 'signed-in' : ''}`}>
       <header className="topbar">
-        <Link to="/" className="brand">Crebit<i /></Link>
-        {user ? (
-          <>
-            <nav className="tabs" aria-label="Main">
-              {TABS[user.role].map(([to, label, icon]) => <NavLink key={to} to={to} end={to === '/'}><Icon name={icon} size={22} /><span>{label}</span></NavLink>)}
-            </nav>
-            <Link to="/wallet" className="wallet-pill" aria-label="Wallet balance"><Icon name="wallet" size={16} /><b><Amount value={user.walletBalance} currency={user.currency} /></b></Link>
-          </>
-        ) : (
-          <div className="topbar-right">
-            <Link className="btn ghost small" to="/login">Sign in</Link>
-            <Link className="btn primary small" to="/register">Create account</Link>
-          </div>
-        )}
+        <Link to="/" className="brand">crebit</Link>
+        {user ? <nav className="places" aria-label="Main">{places.map(([to, label]) => <NavLink key={to} to={to} end={to === '/'}>{label}</NavLink>)}</nav>
+          : <div className="topbar-right"><Link className="text-link" to="/login">Sign in</Link><Link className="btn small" to="/register">Create account</Link></div>}
       </header>
       <main className="page"><Outlet /></main>
       <footer className="footer-note">Crebit is a demo. Money is simulated; nothing real moves.</footer>

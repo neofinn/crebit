@@ -6,8 +6,9 @@ import { MARKETS } from '../markets.js';
 function Poster() {
   return (
     <aside className="auth-poster">
-      <div className="brand">Crebit<i /></div>
-      <div><h1>Lend and borrow, person to person.</h1><p>Borrowers set the terms. Lenders choose how much. Money stays in escrow until the borrower draws it.</p></div>
+      <div className="brand">crebit</div>
+      <div><h1>See where every rupee and dollar is.</h1><p>Borrowers set their own terms. Lenders fill what's needed. The money waits in escrow until it's drawn.</p></div>
+      <div className="poster-track" aria-hidden="true"><i className="out" /><i className="held" /><i className="open" /></div>
     </aside>
   );
 }
@@ -32,7 +33,7 @@ export function Login() {
         {err && <div className="error-box">{err}</div>}
         <div className="field"><label htmlFor="email">Email</label><input id="email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" /></div>
         <div className="field"><label htmlFor="password">Password</label><input id="password" type="password" required value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" /></div>
-        <button className="btn primary" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
+        <button className="btn" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
         <p className="muted" style={{ fontSize: 14 }}>New here? <Link to="/register">Create an account</Link></p>
       </form>
     </div>
@@ -80,7 +81,7 @@ export function Register() {
           <div className="field"><label>Phone</label><input value={f.phone} onChange={set('phone')} autoComplete="tel" /></div>
         </div>
         <div className="field"><label htmlFor="password">Password</label><input id="password" type="password" required minLength={8} value={f.password} onChange={set('password')} autoComplete="new-password" /><span className="hint">At least 8 characters.</span></div>
-        <button className="btn primary" disabled={busy}>{busy ? 'Creating account…' : 'Create account'}</button>
+        <button className="btn" disabled={busy}>{busy ? 'Creating account…' : 'Create account'}</button>
         <p className="muted" style={{ fontSize: 14 }}>Already registered? <Link to="/login">Sign in</Link></p>
       </form>
     </div>

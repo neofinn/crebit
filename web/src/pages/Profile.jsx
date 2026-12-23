@@ -48,9 +48,9 @@ export function Profile() {
   }
 
   return (
-    <div className="stack narrow">
-      <PageHead title="Credit profile" back="/account" sub={`Use fictional details only. Requests show your city, self-reported ${market.scoreText} and income, not your street address. Scores are not verified.`} />
-      <form className="form card" onSubmit={submit}>
+    <div className="narrow">
+      <PageHead title="Credit profile" back="/me" sub={`Use fictional details only. Requests show your city, self-reported ${market.scoreText} and income, not your street address. Scores are not verified.`} />
+      <form className="form" onSubmit={submit}>
         {err && <div className="error-box">{err}</div>}
         {msg && <div className="success-box">{msg}</div>}
         <div className="row">
@@ -78,7 +78,7 @@ export function Profile() {
           <div className="field"><label>State</label><input required value={f.state} onChange={set('state')} /></div>
           <div className="field"><label>{market.postcode}</label><input required value={f.pincode} onChange={set('pincode')} maxLength={market.postcodeLength} /></div>
         </div>
-        <button className="btn primary" disabled={busy} style={{ justifySelf: 'start' }}>{busy ? 'Saving…' : 'Save profile'}</button>
+        <button className="btn" disabled={busy} style={{ justifySelf: 'start' }}>{busy ? 'Saving…' : 'Save profile'}</button>
       </form>
     </div>
   );

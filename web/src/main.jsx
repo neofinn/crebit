@@ -11,6 +11,8 @@ import { LoanDetail } from './pages/LoanDetail.jsx';
 import { Profile } from './pages/Profile.jsx';
 import { Wallet } from './pages/Wallet.jsx';
 import { Portfolio } from './pages/Portfolio.jsx';
+import { Dashboard } from './pages/Dashboard.jsx';
+import { Account, Bank, Calculator } from './pages/Account.jsx';
 
 function RequireAuth({ children, role }) {
   const { user, loading } = useAuth();
@@ -21,17 +23,27 @@ function RequireAuth({ children, role }) {
   return children;
 }
 
+function Home() {
+  const { user, loading } = useAuth();
+  if (loading) return <p className="muted">Loading…</p>;
+  return user ? <Dashboard key={user.id} /> : <Marketplace />;
+}
+
 function App() {
   return (
     <Routes>
       <Route path="/login" element={<Login />} />
       <Route path="/register" element={<Register />} />
       <Route element={<Layout />}>
-        <Route path="/" element={<Marketplace />} />
+        <Route path="/" element={<Home />} />
+        <Route path="/loans" element={<Marketplace />} />
         <Route path="/loans/:id" element={<LoanDetail />} />
         <Route path="/profile" element={<RequireAuth role="borrower"><Profile /></RequireAuth>} />
         <Route path="/post" element={<RequireAuth role="borrower"><PostLoan /></RequireAuth>} />
         <Route path="/portfolio" element={<RequireAuth><Portfolio /></RequireAuth>} />
+        <Route path="/account" element={<RequireAuth><Account /></RequireAuth>} />
+        <Route path="/bank" element={<RequireAuth><Bank /></RequireAuth>} />
+        <Route path="/calculator" element={<RequireAuth><Calculator /></RequireAuth>} />
         <Route path="/wallet" element={<RequireAuth><Wallet /></RequireAuth>} />
       </Route>
     </Routes>

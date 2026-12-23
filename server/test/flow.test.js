@@ -148,4 +148,31 @@ test('drawing in stages preserves held funds and private payout details', async 
   assert.equal((await draw(null)).body.amount_disbursed,8000);
 });
 
+test('funding several loans is all or nothing', async () => {
+  const post = async (title) => (await call('POST', '/api/loans', borrower.token, { title, amountRequested: 5_000, annualRateBps: 1000, termMonths: 6, paymentFrequency: 'monthly' })).body.id;
+  const [x, y] = [await post('X'), await post('Y')];
+  const balance = async () => (await call('GET', '/api/me', lenderA.token)).body.user.walletBalance;
+  const many = (items, token = lenderA.token) => call('POST', '/api/loans/fund-many', token, { items });
+  const start = await balance();
+  const failed = await many([{ loanId: x, amount: 1_000 }, { loanId: y, amount: 9_000 }]);
+  assert.equal(failed.status, 400);
+  assert.match(failed.body.error, /No loans were funded/);
+  assert.equal(await balance(), start);
+  assert.equal((await call('GET', `/api/loans/${x}`)).body.amount_funded, 0);
+  assert.equal((await many([{ loanId: x, amount: 1 }, { loanId: x, amount: 1 }])).status, 400);
+  assert.equal((await many([])).status, 400);
+  assert.equal((await many([{ loanId: x, amount: 1 }], borrower.token)).status, 403);
+  const ok = await many([{ loanId: x, amount: 1_000 }, { loanId: y, amount: 2_000 }]);
+  assert.deepEqual(ok.body.loans.map((l) => l.amount_funded), [1_000, 2_000]);
+  assert.equal(await balance(), start - 3_000);
+});
+
+test('portfolio reports principal received back', async () => {
+  const lender = (await call('GET', '/api/portfolio', lenderA.token)).body;
+  assert.equal(lender.commitments.find((c) => c.loan_id === loanId).loan_repaid, 400_000);
+  assert.ok(lender.receivedThisMonth >= 400_000);
+  const mine = (await call('GET', '/api/portfolio', borrower.token)).body;
+  assert.equal(mine.loans.find((l) => l.id === loanId).amount_repaid, 1_000_000);
+});
+
 test('cleanup', () => server.close());

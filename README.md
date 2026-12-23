@@ -19,7 +19,7 @@ The seed creates fictional accounts: borrower `asha@crebit.test` and lender `mee
 ## Try the exchange
 
 1. As a borrower, complete a fictional credit profile, then post an amount, annual interest rate, term, repayment frequency and purpose.
-2. As a lender, add demo money under Wallet, visit a request and fund any part of its remaining gap. The ledger debits your wallet; the money remains held, not drawn.
+2. As a lender, add demo money under Wallet, then open **Live Loans**. Add one or more loans, choose **Continue** and set the most to lend per loan. The ledger debits your wallet; the money remains held, not drawn.
 3. As the borrower, draw some or all of the held amount. Or wait: reaching the target does not automatically disburse anything. Later commitments and draws are possible while there is capacity.
 4. An undrawn request can be cancelled to refund commitments. Principal repayments from the demo wallet are allocated to lenders. Interest schedules are illustrative, not a servicing or collection system.
 
@@ -59,8 +59,16 @@ The CLI opens the database read-only, accepts legitimate later appends and exits
 
 **Limits:** This is a centralized, tamper-evident financial journal, not a public blockchain, cryptocurrency or legal ownership token. A privileged operator can replace files, balances, code and local receipts; the separately saved checkpoint detects changes to its committed prefix, not fraudulent new entries. The chain does not authenticate loan terms, borrower profiles, bank links or all application tables. Production would need independent controls, protected backups and external, durable checkpoint publication. The demo's locally stored vault key is not an independent trust anchor.
 
-## Lender exchange board
+## Interface
 
-The home board lists only requests still accepting contributions. Pending means requested minus funded (not available-to-draw escrow). The displayed term starts on the first draw; afterwards it counts days to the original term's calendar maturity. Lenders may edit the contribution or use the suggested amount (at most ₹10,000 or $1,000, the funding gap, and the available wallet balance). Clicking **Fund ₹…** executes that exact demo commitment using the transactional funding API. Fully funded requests leave the board but remain in portfolios.
+The app is designed for phones first, with tabs along the bottom. On wide screens the tabs move to the top bar.
 
-`preview/exchange-board.html` is the standalone, simulated board. Rebuild it with `(cd web && node scripts/preview.mjs)`. It contains fictional requests and does not call the API.
+- **Live Loans** lists requests in the lender's currency that still need funding, with filtering, sorting and selection. **Available to fund** is requested minus funded. **Term left** starts on the first draw; before that it shows the full term.
+- **Confirm loan** lends up to one amount per selected loan. A loan that needs less gets only what it still needs. `POST /api/loans/fund-many` funds all selected loans in one transaction, so if any one fails, none are funded.
+- **Estimated repayment** includes interest over the full term, as an illustration. The demo collects principal only. `web/src/returns.js` mirrors the server's schedule, and `tests/returns.test.mjs` checks that they agree.
+
+`preview/exchange-board.html` is the standalone, simulated loan list. Rebuild it with `(cd web && node scripts/preview.mjs)`. It contains fictional requests and does not call the API.
+
+## Browser tests
+
+`tests/browser_smoke.py`, `tests/us_market_smoke.py` and `tests/mobile_ui_smoke.py` use Playwright for Python. Run each one against its own freshly seeded, disposable database, and set `CREBIT_TEST_URL` to the server's address.

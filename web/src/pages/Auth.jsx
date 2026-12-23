@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth.jsx';
+import { MARKETS } from '../markets.js';
 
 function Poster() {
   return (
@@ -48,12 +49,13 @@ export function Register() {
   const { register } = useAuth();
   const nav = useNavigate();
   const [role, setRole] = useState('borrower');
+  const [country, setCountry] = useState('IN');
   const [f, setF] = useState({ name: '', email: '', phone: '', password: '' });
   const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   async function submit(e) {
     e.preventDefault(); setErr(''); setBusy(true);
-    try { await register({ ...f, role }); nav(role === 'borrower' ? '/profile' : '/'); } catch (e) { setErr(e.message); } finally { setBusy(false); }
+    try { await register({ ...f, role, country }); nav(role === 'borrower' ? '/profile' : '/'); } catch (e) { setErr(e.message); } finally { setBusy(false); }
   }
   return (
     <div className="auth">
@@ -70,6 +72,13 @@ export function Register() {
             <button type="button" className={role === 'borrower' ? 'on' : ''} onClick={() => setRole('borrower')}>Borrow money</button>
             <button type="button" className={role === 'lender' ? 'on' : ''} onClick={() => setRole('lender')}>Lend money</button>
           </div>
+        </div>
+        <div className="field">
+          <label htmlFor="country">Country</label>
+          <select id="country" value={country} onChange={(e) => setCountry(e.target.value)}>
+            {Object.entries(MARKETS).map(([code, m]) => <option key={code} value={code}>{m.name} ({m.symbol})</option>)}
+          </select>
+          <span className="hint">Sets your currency. It can't be changed later.</span>
         </div>
         <div className="field"><label>Full name</label><input required value={f.name} onChange={set('name')} autoComplete="name" /></div>
         <div className="row">

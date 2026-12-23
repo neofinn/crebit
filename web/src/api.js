@@ -1,3 +1,5 @@
+import { marketFor } from './markets.js';
+
 const TOKEN_KEY = 'crebit_token';
 
 export const getToken = () => localStorage.getItem(TOKEN_KEY);
@@ -14,12 +16,12 @@ export async function api(method, url, body) {
   return data;
 }
 
-/* Money helpers — API works in paise; UI works in rupees. */
-export const rupeesToPaise = (rupees) => Math.round(Number(rupees) * 100);
-export const fmtINR = (paise, { decimals = false } = {}) =>
-  new Intl.NumberFormat('en-IN', {
-    style: 'currency', currency: 'INR',
-    minimumFractionDigits: decimals ? 2 : 0, maximumFractionDigits: 2,
-  }).format(paise / 100);
+/* Money helpers — the API uses paise or cents; the UI uses rupees or dollars. */
+export const toMinor = (major) => Math.round(Number(major) * 100);
+/** A formatter for one currency: moneyIn('USD')(1250) is "$12.50". */
+export const moneyIn = (currency = 'INR') => {
+  const format = new Intl.NumberFormat(marketFor(currency).locale, { style: 'currency', currency, minimumFractionDigits: 0, maximumFractionDigits: 2 });
+  return (minor) => format.format(minor / 100);
+};
 export const fmtRate = (bps) => `${(bps / 100).toFixed(bps % 100 === 0 ? 0 : 2)}% p.a.`;
 export const freqLabel = { monthly: 'Monthly', quarterly: 'Quarterly', bullet: 'Bullet (one payment at end)' };

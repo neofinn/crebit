@@ -1,6 +1,6 @@
 # Crebit
 
-A local INR peer-to-peer lending exchange prototype. Use fictional information only. Optional Plaid Sandbox connection uses fictional US bank data only. No real bank connections, money transfers, custody, identity verification or CIBIL checks are performed.
+A local peer-to-peer lending exchange prototype for India (INR) and the United States (USD). Use fictional information only. Optional Plaid Sandbox connection uses fictional US bank data only. No real bank connections, money transfers, custody, identity verification or CIBIL checks are performed.
 
 ## Run locally
 
@@ -14,7 +14,7 @@ Use Node 22.12+ and npm. From the repository root:
 
 The release ZIP already includes a built web app; only `cd server && npm ci && npm run seed && npm start` is required when using the archive. Open **http://localhost:4000**. Express serves the React build and the API. To develop with hot reload, also run `npm run dev` in `web` and visit `http://localhost:5173`.
 
-The seed creates fictional accounts: borrower `asha@crebit.test` and lender `meera@crebit.test`, both with the demo password `password123`. Use separate browser profiles to try both roles. Do not expose the seeded server publicly.
+The seed creates fictional accounts: borrower `asha@crebit.test` and lender `meera@crebit.test`, both with the demo password `password123`. The US accounts are borrower `sam@crebit.test` and lender `grace@crebit.test`, with the same password. Use separate browser profiles to try both roles. Do not expose the seeded server publicly.
 
 ## Try the exchange
 
@@ -23,9 +23,15 @@ The seed creates fictional accounts: borrower `asha@crebit.test` and lender `mee
 3. As the borrower, draw some or all of the held amount. Or wait: reaching the target does not automatically disburse anything. Later commitments and draws are possible while there is capacity.
 4. An undrawn request can be cancelled to refund commitments. Principal repayments from the demo wallet are allocated to lenders. Interest schedules are illustrative, not a servicing or collection system.
 
+## Markets and simulated escrow
+
+Each account belongs to India or the United States, chosen at registration. That sets its currency, credit score range and form labels. Lenders can fund only loans in their own currency; there is no currency conversion. Accounts and loans created before the US market existed are treated as Indian.
+
+Crebit acts as the bank, in simulation only. Loan code moves held money through three operations in `server/src/escrow.js`: **hold** (lender wallet to escrow), **release** (escrow to borrower, oldest commitment first) and **refund** (escrow back to lenders on cancellation). Each writes to an append-only escrow book in the same transaction as the wallet change. `GET /api/escrow` and the Wallet page show the totals for the signed-in user's currency and whether they match every lender commitment. Existing databases get opening escrow entries on first start; back up existing data first. A regulated escrow partner could later replace that file. Plaid only links fictional bank accounts and never holds money.
+
 ## Data & verification
 
-The Express server uses SQLite transactions and integer paise. Private profiles and balances persist in `server/data` (ignored by Git). Public listings include self-reported credit information. Use fictional names and addresses only. JWT sessions expire and, by default, restart with a fresh signing key each time the server starts.
+The Express server uses SQLite transactions and integer paise or cents. Private profiles and balances persist in `server/data` (ignored by Git). Public listings include self-reported credit information. Use fictional names and addresses only. JWT sessions expire and, by default, restart with a fresh signing key each time the server starts.
 
 Run API tests with `(cd server && npm test)`. They use temporary databases, not your demo data. Run `npm run build` in `web` to verify the browser bundle.
 
@@ -55,6 +61,6 @@ The CLI opens the database read-only, accepts legitimate later appends and exits
 
 ## Lender exchange board
 
-The home board lists only requests still accepting contributions. Pending means requested minus funded (not available-to-draw escrow). The displayed term starts on the first draw; afterwards it counts days to the original term's calendar maturity. Lenders may edit the contribution or use the suggested amount (at most ₹10,000, the funding gap, and the available wallet balance). Clicking **Fund ₹…** executes that exact demo commitment using the transactional funding API. Fully funded requests leave the board but remain in portfolios.
+The home board lists only requests still accepting contributions. Pending means requested minus funded (not available-to-draw escrow). The displayed term starts on the first draw; afterwards it counts days to the original term's calendar maturity. Lenders may edit the contribution or use the suggested amount (at most ₹10,000 or $1,000, the funding gap, and the available wallet balance). Clicking **Fund ₹…** executes that exact demo commitment using the transactional funding API. Fully funded requests leave the board but remain in portfolios.
 
 `preview/exchange-board.html` is the standalone, simulated board. Rebuild it with `(cd web && node scripts/preview.mjs)`. It contains fictional requests and does not call the API.

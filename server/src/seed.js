@@ -3,10 +3,10 @@ import { db } from './db.js';
 import * as svc from './service.js';
 
 const pass = bcrypt.hashSync('password123', 10);
-const mk = (email, name, role) => {
+const mk = (email, name, role, country = 'IN') => {
   const ex = db.prepare('SELECT id FROM users WHERE email = ?').get(email);
   if (ex) return ex.id;
-  return db.prepare('INSERT INTO users (email, name, password_hash, role) VALUES (?,?,?,?)').run(email, name, pass, role).lastInsertRowid;
+  return db.prepare('INSERT INTO users (email, name, password_hash, role, country) VALUES (?,?,?,?,?)').run(email, name, pass, role, country).lastInsertRowid;
 };
 
 if (process.env.SEED_FORCE !== '1' && db.prepare('SELECT COUNT(*) c FROM loans').get().c > 0) {
@@ -54,6 +54,15 @@ svc.disburse(l5.id, asha, null, 'HDFC ****1234');
 svc.deposit(asha, 8_000_000, 'Repayment funds');
 svc.settleLoan(l5.id, asha, null, true);
 
+// United States: amounts in cents
+const sam = mk('sam@crebit.test', 'Sam Carter', 'borrower', 'US');
+const grace = mk('grace@crebit.test', 'Grace Lee', 'lender', 'US');
+svc.upsertProfile(sam, { fullName: 'Sam Carter', cibilScore: 735, monthlyIncome: 620_000, employmentType: 'business', employer: 'Carter Coffee', addressLine: '100 Example Street', city: 'Austin', state: 'Texas', pincode: '78701' });
+if (db.prepare('SELECT wallet_balance FROM users WHERE id = ?').get(grace).wallet_balance < 1_000_000) svc.deposit(grace, 5_000_000, 'Demo wallet top-up');
+const l6 = svc.createLoan(sam, { title: 'Coffee roaster', purpose: 'A larger roaster for our cafe.', amountRequested: 1_200_000, annualRateBps: 1100, termMonths: 24, paymentFrequency: 'monthly' });
+svc.fundLoan(l6.id, grace, 500_000);
+svc.disburse(l6.id, sam, 200_000, 'Demo account');
+
 console.log('Seeded. Demo accounts (password: password123):');
-console.log('  borrowers: asha@crebit.test, rohit@crebit.test');
-console.log('  lenders:   meera@crebit.test, vikram@crebit.test');
+console.log('  borrowers: asha@crebit.test, rohit@crebit.test (India), sam@crebit.test (US)');
+console.log('  lenders:   meera@crebit.test, vikram@crebit.test (India), grace@crebit.test (US)');

@@ -13,7 +13,7 @@ export const db = new Database(DB_PATH);
 db.pragma('journal_mode = WAL');
 db.pragma('foreign_keys = ON');
 
-// All money is stored in paise (integer). Never use floats for money.
+// All money is stored in integer minor units (paise or cents). Never use floats for money.
 db.exec(`
 CREATE TABLE IF NOT EXISTS users (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -118,6 +118,13 @@ CREATE TABLE IF NOT EXISTS messages (
 CREATE INDEX IF NOT EXISTS idx_commitments_loan ON commitments(loan_id);
 CREATE INDEX IF NOT EXISTS idx_ledger_user ON ledger(user_id);
 `);
+
+// Accounts and loans created before the US market existed are Indian.
+const addColumn = (table, column, definition) => {
+  if (!db.pragma(`table_info(${table})`).some((c) => c.name === column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+};
+addColumn('users', 'country', "TEXT NOT NULL DEFAULT 'IN' CHECK (country IN ('IN','US'))");
+addColumn('loans', 'currency', "TEXT NOT NULL DEFAULT 'INR' CHECK (currency IN ('INR','USD'))");
 
 installAudit(db);
 

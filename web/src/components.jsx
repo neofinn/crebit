@@ -1,8 +1,9 @@
 import { Link, NavLink, Outlet } from 'react-router-dom';
 import { useAuth } from './auth.jsx';
-import { fmtINR } from './api.js';
+import { moneyIn } from './api.js';
 
 export function EscrowBar({ loan }) {
+  const money = moneyIn(loan.currency);
   const total = loan.amount_requested;
   const commitments = (loan.commitments ?? [{id:'total', amount:loan.amount_funded, amount_released:loan.amount_disbursed}]).filter((c) => c.status !== 'refunded');
   const released = commitments.reduce((s, c) => s + c.amount_released, 0);
@@ -10,7 +11,7 @@ export function EscrowBar({ loan }) {
   const pending = Math.max(0, total - released - held);
   return (
     <div>
-      <div className="escrow-bar" role="img" aria-label={`${fmtINR(released)} released, ${fmtINR(held)} held, ${fmtINR(pending)} unfunded`}>
+      <div className="escrow-bar" role="img" aria-label={`${money(released)} released, ${money(held)} held, ${money(pending)} unfunded`}>
         {commitments.map((c) => (
           <span key={c.id} style={{ display: 'contents' }}>
             {c.amount_released > 0 && <div className="seg released" style={{ width: `${(c.amount_released / total) * 100}%` }} />}
@@ -20,9 +21,9 @@ export function EscrowBar({ loan }) {
         {pending > 0 && <div className="seg pending" style={{ width: `${(pending / total) * 100}%` }} />}
       </div>
       <div className="escrow-legend">
-        <span className="released"><i />Released to borrower {fmtINR(released)}</span>
-        <span className="held"><i />Held in escrow {fmtINR(held)}</span>
-        <span className="pending"><i />Still unfunded {fmtINR(pending)}</span>
+        <span className="released"><i />Released to borrower {money(released)}</span>
+        <span className="held"><i />Held in escrow {money(held)}</span>
+        <span className="pending"><i />Still unfunded {money(pending)}</span>
       </div>
     </div>
   );
@@ -50,7 +51,7 @@ export function Layout() {
         <div className="topbar-right">
           {user ? (
             <>
-              <div className="wallet-pill"><span>Wallet</span><b className="num">{fmtINR(user.walletBalance)}</b></div>
+              <div className="wallet-pill"><span>Wallet</span><b className="num">{moneyIn(user.currency)(user.walletBalance)}</b></div>
               <span className="muted">{user.name}</span>
               <button className="btn ghost small" onClick={logout}>Sign out</button>
             </>

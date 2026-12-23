@@ -9,6 +9,8 @@ import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { db } from './db.js';
 import * as svc from './service.js';
+import * as escrow from './escrow.js';
+import { marketOf } from './markets.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SECRET = process.env.JWT_SECRET || randomBytes(32);
@@ -29,17 +31,18 @@ function auth(req, res, next) {
   try { req.user = jwt.verify(token, SECRET); next(); }
   catch { res.status(401).json({ error: 'Invalid or expired session' }); }
 }
-const publicUser = (u) => ({ id: u.id, email: u.email, name: u.name, phone: u.phone, role: u.role, walletBalance: u.wallet_balance });
+const publicUser = (u) => ({ id: u.id, email: u.email, name: u.name, phone: u.phone, role: u.role, walletBalance: u.wallet_balance, country: u.country, currency: marketOf(u.country).currency });
 
 /* ---------------- Auth ---------------- */
 app.post('/api/auth/register', wrap((req) => {
-  const { email, password, name, role, phone } = req.body || {};
+  const { email, password, name, role, phone, country = 'IN' } = req.body || {};
   if (!email || !password || !name || !role) throw Object.assign(new Error('email, password, name and role are required'), { status: 400 });
   if (!['borrower', 'lender'].includes(role)) throw Object.assign(new Error('role must be borrower or lender'), { status: 400 });
+  if (!['IN', 'US'].includes(country)) throw Object.assign(new Error('country must be IN or US'), { status: 400 });
   if (password.length < 8) throw Object.assign(new Error('Password must be at least 8 characters'), { status: 400 });
   if (db.prepare('SELECT 1 FROM users WHERE email = ?').get(email)) throw Object.assign(new Error('Email already registered'), { status: 409 });
   const hash = bcrypt.hashSync(password, 10);
-  const info = db.prepare('INSERT INTO users (email, phone, name, password_hash, role) VALUES (?,?,?,?,?)').run(email, phone ?? null, name, hash, role);
+  const info = db.prepare('INSERT INTO users (email, phone, name, password_hash, role, country) VALUES (?,?,?,?,?,?)').run(email, phone ?? null, name, hash, role, country);
   const user = db.prepare('SELECT * FROM users WHERE id = ?').get(info.lastInsertRowid);
   const token = jwt.sign({ id: user.id, role: user.role }, SECRET, { expiresIn: '30d' });
   return { token, user: publicUser(user) };
@@ -62,6 +65,12 @@ app.get('/api/me', auth, wrap((req) => {
 
 app.use('/api/bank',auth,bankRouter(db,sandboxClient(), process.env.CREBIT_DATA_DIR || path.join(__dirname,'../data')));
 app.get('/api/ledger/checkpoint',auth,wrap(()=>verify(db)));
+/* ---------------- Escrow (simulated, Crebit is the bank) ---------------- */
+app.get('/api/escrow', auth, wrap((req) => {
+  const { country } = db.prepare('SELECT country FROM users WHERE id = ?').get(req.user.id);
+  return escrow.summary(marketOf(country).currency);
+}));
+
 /* ---------------- Wallet ---------------- */
 app.post('/api/wallet/deposit', auth, wrap((req) => svc.deposit(req.user.id, req.body?.amount, req.body?.note || 'Wallet top-up')));
 app.post('/api/wallet/withdraw', auth, wrap((req) => svc.withdraw(req.user.id, req.body?.amount)));
@@ -75,6 +84,7 @@ app.put('/api/profile', auth, wrap((req) => svc.upsertProfile(req.user.id, req.b
 /* ---------------- Loans ---------------- */
 app.get('/api/loans', wrap((req) => svc.listLoans({
   status: req.query.status || undefined,
+  currency: req.query.currency || undefined,
   borrowerId: req.query.borrowerId ? Number(req.query.borrowerId) : undefined,
 })));
 

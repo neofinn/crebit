@@ -1,18 +1,21 @@
 import { db, tx, moveMoney, buildSchedule } from './db.js';
+import * as escrow from './escrow.js';
+import { marketOf, isCurrency, formatMoney } from './markets.js';
 
 const err = (status, message) => Object.assign(new Error(message), { status });
+const marketFor = (userId) => marketOf(db.prepare('SELECT country FROM users WHERE id = ?').get(userId)?.country);
 
 /* ------------------------------------------------------------------ */
 /* Wallets                                                             */
 /* ------------------------------------------------------------------ */
 
 export function deposit(userId, amount, note = 'Wallet top-up') {
-  if (!Number.isSafeInteger(amount) || amount <= 0) throw err(400, 'Amount must be a positive integer (paise)');
+  if (!Number.isSafeInteger(amount) || amount <= 0) throw err(400, 'Amount must be a positive whole number of paise or cents');
   return tx(() => moveMoney({ userId, type: 'deposit', amount, note }));
 }
 
 export function withdraw(userId, amount) {
-  if (!Number.isSafeInteger(amount) || amount <= 0) throw err(400, 'Amount must be a positive integer (paise)');
+  if (!Number.isSafeInteger(amount) || amount <= 0) throw err(400, 'Amount must be a positive whole number of paise or cents');
   return tx(() => moveMoney({ userId, type: 'withdrawal', amount: -amount, note: 'Wallet withdrawal' }));
 }
 
@@ -33,16 +36,17 @@ export function createLoan(borrowerId, input) {
     throw err(400, 'Interest rate must be between 0% and 60%');
   if (!Number.isInteger(termMonths) || termMonths < 1 || termMonths > 360) throw err(400, 'Invalid term');
   if (!PAYMENT_FREQUENCIES.includes(paymentFrequency)) throw err(400, 'Invalid payment frequency');
-  if (minCreditScore != null && (!Number.isInteger(minCreditScore) || minCreditScore < 300 || minCreditScore > 900))
+  const { currency, maxScore } = marketFor(borrowerId);
+  if (minCreditScore != null && (!Number.isInteger(minCreditScore) || minCreditScore < 300 || minCreditScore > maxScore))
     throw err(400, 'Invalid minimum credit score');
 
   const profile = db.prepare('SELECT cibil_score FROM profiles WHERE user_id = ?').get(borrowerId);
   if (!profile) throw err(400, 'Complete your borrower profile before posting a loan request');
 
   const info = db.prepare(`
-    INSERT INTO loans (borrower_id, title, purpose, amount_requested, annual_rate_bps, term_months, payment_frequency, min_credit_score)
-    VALUES (?,?,?,?,?,?,?,?)
-  `).run(borrowerId, title.trim(), purpose, amountRequested, annualRateBps, termMonths, paymentFrequency, minCreditScore);
+    INSERT INTO loans (borrower_id, title, purpose, amount_requested, annual_rate_bps, term_months, payment_frequency, min_credit_score, currency)
+    VALUES (?,?,?,?,?,?,?,?,?)
+  `).run(borrowerId, title.trim(), purpose, amountRequested, annualRateBps, termMonths, paymentFrequency, minCreditScore, currency);
   return getLoan(info.lastInsertRowid);
 }
 
@@ -71,12 +75,14 @@ export function getLoan(id) {
   return loan;
 }
 
-export function listLoans({ status, borrowerId } = {}) {
+export function listLoans({ status, borrowerId, currency } = {}) {
+  if (currency && !isCurrency(currency)) throw err(400, 'Unknown currency');
   const where = [];
   const params = [];
   if (status === 'open') { where.push("l.status IN ('open','disbursed') AND l.amount_requested > l.amount_funded"); }
   else if (status) { where.push('l.status = ?'); params.push(status); }
   if (borrowerId) { where.push('l.borrower_id = ?'); params.push(borrowerId); }
+  if (currency) { where.push('l.currency = ?'); params.push(currency); }
   const sql = `
     SELECT l.*, u.name AS borrower_name, p.cibil_score, p.city, p.state
     FROM loans l JOIN users u ON u.id = l.borrower_id
@@ -92,11 +98,7 @@ export function cancelLoan(loanId, borrowerId) {
     if (!loan) throw err(404, 'Loan not found');
     if (loan.borrower_id !== borrowerId) throw err(403, 'Only the borrower can cancel this loan');
     if (loan.amount_disbursed !== 0 || !['open','funded'].includes(loan.status)) throw err(400, 'Only open loans (not yet disbursed) can be cancelled');
-    const held = db.prepare("SELECT * FROM commitments WHERE loan_id = ? AND status = 'held'").all(loanId);
-    for (const c of held) {
-      db.prepare("UPDATE commitments SET status = 'refunded' WHERE id = ?").run(c.id);
-      moveMoney({ userId: c.lender_id, loanId, type: 'escrow_refund', amount: c.amount, note: 'Loan cancelled, held funds returned' });
-    }
+    escrow.refund(loan);
     db.prepare("UPDATE loans SET status = 'cancelled', amount_funded = 0, closed_at = datetime('now') WHERE id = ?").run(loanId);
     return getLoan(loanId);
   });
@@ -107,11 +109,12 @@ export function cancelLoan(loanId, borrowerId) {
 /* ------------------------------------------------------------------ */
 
 export function fundLoan(loanId, lenderId, amount) {
-  if (!Number.isSafeInteger(amount) || amount <= 0) throw err(400, 'Amount must be a positive integer (paise)');
+  if (!Number.isSafeInteger(amount) || amount <= 0) throw err(400, 'Amount must be a positive whole number of paise or cents');
   return tx(() => {
     const loan = db.prepare('SELECT * FROM loans WHERE id = ?').get(loanId);
     if (!loan) throw err(404, 'Loan not found');
     if (loan.borrower_id === lenderId) throw err(400, 'You cannot fund your own loan');
+    if (marketFor(lenderId)?.currency !== loan.currency) throw err(400, `This loan is in ${loan.currency}. You can only fund loans in your own currency`);
     if (!['open', 'disbursed'].includes(loan.status)) throw err(400, 'This loan is no longer accepting funding');
     if (loan.min_credit_score != null) {
       const p = db.prepare('SELECT cibil_score FROM profiles WHERE user_id = ?').get(loan.borrower_id);
@@ -120,15 +123,11 @@ export function fundLoan(loanId, lenderId, amount) {
     }
     const remaining = loan.amount_requested - loan.amount_funded;
     if (remaining <= 0) throw err(400, 'This loan is already fully funded');
-    if (amount > remaining) throw err(400, `You can fund at most ${remaining} paise (remaining gap)`);
+    if (amount > remaining) throw err(400, `You can fund at most ${formatMoney(remaining, loan.currency)} (remaining gap)`);
 
-    // 1. Take money from lender's wallet -> exchange escrow (held, not yet given to borrower)
-    moveMoney({ userId: lenderId, loanId, type: 'escrow_hold', amount: -amount, note: 'Committed to loan #' + loanId });
+    escrow.hold(loan, lenderId, amount);
 
-    // 2. Record commitment
-    db.prepare('INSERT INTO commitments (loan_id, lender_id, amount) VALUES (?,?,?)').run(loanId, lenderId, amount);
-
-    // 3. Update loan funding totals
+    // Update loan funding totals
     const funded = loan.amount_funded + amount;
     const full = funded >= loan.amount_requested;
     db.prepare(`UPDATE loans SET amount_funded = ?, status = ?, funded_at = CASE WHEN ? THEN datetime('now') ELSE funded_at END WHERE id = ?`)
@@ -151,36 +150,18 @@ export function disburse(loanId, borrowerId, amount, destination) {
       throw err(400, 'Loan is not in a disbursable state');
 
     // Available = money currently held in escrow and not yet released
-    const heldRow = db.prepare(`
-      SELECT COALESCE(SUM(amount - amount_released), 0) AS avail
-      FROM commitments WHERE loan_id = ? AND status = 'held'
-    `).get(loanId);
-    const available = heldRow.avail;
+    const available = escrow.heldFor(loanId);
     if (available <= 0) throw err(400, 'No funds are available yet. Wait for lenders to fund this loan');
 
     let amt = amount;
     if (amt == null) amt = available; // default: take everything available
     if (!Number.isSafeInteger(amt) || amt <= 0) throw err(400, 'Invalid amount');
-    if (amt > available) throw err(400, `Only ${available} paise is available for disbursement right now`);
+    if (amt > available) throw err(400, `Only ${formatMoney(available, loan.currency)} is available for disbursement right now`);
     if (!destination || !destination.trim()) throw err(400, 'Disbursement destination (bank account / UPI) is required');
 
-    // 1. Release from lenders' commitments (FIFO) and credit each lender's receivable ledger
-    let left = amt;
-    const commitments = db.prepare("SELECT * FROM commitments WHERE loan_id = ? AND status = 'held' ORDER BY created_at, id").all(loanId);
-    for (const c of commitments) {
-      if (left <= 0) break;
-      const take = Math.min(left, c.amount - c.amount_released);
-      if (take <= 0) continue;
-      const released = c.amount_released + take;
-      db.prepare("UPDATE commitments SET amount_released = ?, status = ? WHERE id = ?")
-        .run(released, released >= c.amount ? 'released' : 'held', c.id);
-      // The lender's money has now left escrow and is owed back by the borrower (principal outstanding).
-      db.prepare('INSERT INTO ledger (user_id, loan_id, type, amount, balance_after, note) VALUES (?,?,?,?,NULL,?)')
-        .run(c.lender_id, loanId, 'principal_outstanding', take, 'Released to borrower on loan #' + loanId);
-      left -= take;
-    }
+    escrow.release(loan, amt);
 
-    // 2. Record disbursement (money is paid out to borrower's bank/UPI, not their Crebit wallet)
+    // Record disbursement (money is paid out to borrower's bank/UPI, not their Crebit wallet)
     db.prepare('INSERT INTO disbursements (loan_id, amount, destination) VALUES (?,?,?)').run(loanId, amt, destination.trim());
     const disbursed = loan.amount_disbursed + amt;
     // Once any money has been released the loan is 'disbursed'. It can still receive more funding
@@ -218,7 +199,7 @@ export function settleLoan(loanId, borrowerId, amount) {
     }
     db.prepare("INSERT INTO payments (loan_id, borrower_id, amount, kind) VALUES (?,?,?,'settlement')").run(loanId, borrowerId, amt);
 
-    // Allocate by remaining principal, using integer largest remainders for odd paise.
+    // Allocate by remaining principal, using integer largest remainders for odd paise or cents.
     const balances = db.prepare(`SELECT lender_id, SUM(amount_released) - COALESCE((
       SELECT SUM(amount) FROM ledger WHERE user_id = c.lender_id AND loan_id = c.loan_id
       AND type = 'principal_repaid'),0) AS due FROM commitments c WHERE loan_id = ?
@@ -245,23 +226,25 @@ export function settleLoan(loanId, borrowerId, amount) {
 /* ------------------------------------------------------------------ */
 
 export function upsertProfile(userId, input) {
+  const market = marketFor(userId);
+  const scoreName = market.country === 'IN' ? 'CIBIL score' : 'credit score';
   const f = {
+    country: market.name,
     full_name: input.fullName, dob: input.dob ?? null, pan: input.pan ?? null,
     cibil_score: input.cibilScore ?? null, monthly_income: input.monthlyIncome ?? null,
     employment_type: input.employmentType ?? null, employer: input.employer ?? null,
     address_line: input.addressLine, city: input.city, state: input.state,
     pincode: input.pincode, existing_emi: input.existingEmi ?? 0,
   };
-  if (!Number.isInteger(f.cibil_score) || f.cibil_score < 300 || f.cibil_score > 900 || !Number.isSafeInteger(f.monthly_income) || f.monthly_income < 0) throw err(400, 'Enter a valid self-reported CIBIL score and monthly income');
+  if (!Number.isInteger(f.cibil_score) || f.cibil_score < 300 || f.cibil_score > market.maxScore || !Number.isSafeInteger(f.monthly_income) || f.monthly_income < 0) throw err(400, `Enter a valid self-reported ${scoreName} (300–${market.maxScore}) and monthly income`);
   if (!f.full_name || !f.address_line || !f.city || !f.state || !f.pincode) throw err(400, 'Missing required address fields');
-  if (f.cibil_score != null && (f.cibil_score < 300 || f.cibil_score > 900)) throw err(400, 'CIBIL score must be 300–900');
   db.prepare(`
-    INSERT INTO profiles (user_id, full_name, dob, pan, cibil_score, monthly_income, employment_type, employer, address_line, city, state, pincode, existing_emi, updated_at)
-    VALUES (@user_id,@full_name,@dob,@pan,@cibil_score,@monthly_income,@employment_type,@employer,@address_line,@city,@state,@pincode,@existing_emi, datetime('now'))
+    INSERT INTO profiles (user_id, full_name, dob, pan, cibil_score, monthly_income, employment_type, employer, address_line, city, state, pincode, country, existing_emi, updated_at)
+    VALUES (@user_id,@full_name,@dob,@pan,@cibil_score,@monthly_income,@employment_type,@employer,@address_line,@city,@state,@pincode,@country,@existing_emi, datetime('now'))
     ON CONFLICT(user_id) DO UPDATE SET
       full_name=excluded.full_name, dob=excluded.dob, pan=excluded.pan, cibil_score=excluded.cibil_score,
       monthly_income=excluded.monthly_income, employment_type=excluded.employment_type, employer=excluded.employer,
-      address_line=excluded.address_line, city=excluded.city, state=excluded.state, pincode=excluded.pincode,
+      address_line=excluded.address_line, city=excluded.city, state=excluded.state, pincode=excluded.pincode, country=excluded.country,
       existing_emi=excluded.existing_emi, updated_at=datetime('now')
   `).run({ user_id: userId, ...f });
   return db.prepare('SELECT * FROM profiles WHERE user_id = ?').get(userId);

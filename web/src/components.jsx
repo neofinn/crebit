@@ -7,7 +7,7 @@ export const STATUS = { open: 'Raising money', funded: 'Fully funded', disbursed
 
 /**
  * Crebit's one recurring picture: a sum of money split by where it is.
- * parts: [{ key, label, value, note }], where key (free, held, out, open, back) sets the colour.
+ * parts: [{ key, label, value, note }], where key (free, offer, held, out, open, back) sets the colour.
  */
 export function Track({ parts, currency }) {
   const money = moneyIn(currency), shown = parts.filter((p) => p.value > 0);
@@ -47,7 +47,7 @@ export function PageHead({ title, sub, back, backLabel = 'Back' }) {
 
 export function Layout() {
   const { user } = useAuth();
-  const places = user?.role === 'borrower' ? [['/', 'My money'], ['/borrow', 'Borrow'], ['/me', 'Me']] : [['/', 'My money'], ['/lend', 'Lend'], ['/me', 'Me']];
+  const places = [['/', 'My money'], ['/market', 'Market'], ['/me', 'Me']];
   return (
     <div className={`shell ${user ? 'signed-in' : ''}`}>
       <header className="topbar">

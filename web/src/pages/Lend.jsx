@@ -19,8 +19,8 @@ export function Lend() {
     try { await api('POST', '/api/loans/fund-many', { items }); }
     finally { await Promise.all([reload(), refresh()]); }
   }
-  return <Board loans={loans} user={user} onLend={lend} onReload={reload} loading={loading} loadError={error}
+  return <>{user && <Link className="go-back" to="/market">Market</Link>}<Board loans={loans} user={user} onLend={lend} onReload={reload} loading={loading} loadError={error}
     detail={(l) => <Link to={`/loans/${l.id}`}>{l.title}</Link>}
     addMoney={<Link className="btn wide" to="/wallet">Add money</Link>}
-    signIn={<Link className="btn wide" to="/login">Sign in to lend</Link>} />;
+    signIn={<Link className="btn wide" to="/login">Sign in to lend</Link>} /></>;
 }

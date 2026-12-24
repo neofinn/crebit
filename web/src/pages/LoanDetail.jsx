@@ -55,7 +55,7 @@ export function LoanDetail() {
   const canCancel = isBorrower && ['open','funded'].includes(loan.status) && loan.amount_disbursed === 0;
 
   const active = ['open', 'funded', 'disbursed'].includes(loan.status);
-  const pledge = parsePledge(raw), okPledge = pledge > 0 && pledge <= gap, short = pledge - (user?.walletBalance ?? 0);
+  const pledge = parsePledge(raw), okPledge = pledge > 0 && pledge <= gap, short = pledge - (user?.available ?? 0);
   const [first] = loan.schedule;
 
   return (

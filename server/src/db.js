@@ -115,6 +115,36 @@ CREATE TABLE IF NOT EXISTS messages (
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
+-- Exchange orders. An open lend order reserves its remaining amount in the lender's wallet.
+CREATE TABLE IF NOT EXISTS orders (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  side TEXT NOT NULL CHECK (side IN ('lend','borrow')),
+  currency TEXT NOT NULL CHECK (currency IN ('INR','USD')),
+  term_months INTEGER NOT NULL,
+  rate_bps INTEGER NOT NULL CHECK (rate_bps BETWEEN 1 AND 6000),
+  amount INTEGER NOT NULL CHECK (amount > 0),
+  remaining INTEGER NOT NULL CHECK (remaining BETWEEN 0 AND amount),
+  min_score INTEGER,
+  status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','filled','cancelled')),
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+-- Each trade creates one loan between one lender and one borrower.
+CREATE TABLE IF NOT EXISTS trades (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  lend_order_id INTEGER NOT NULL REFERENCES orders(id),
+  borrow_order_id INTEGER NOT NULL REFERENCES orders(id),
+  loan_id INTEGER NOT NULL UNIQUE REFERENCES loans(id),
+  currency TEXT NOT NULL,
+  term_months INTEGER NOT NULL,
+  rate_bps INTEGER NOT NULL,
+  amount INTEGER NOT NULL CHECK (amount > 0),
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_orders_market ON orders(currency, term_months, status);
+CREATE INDEX IF NOT EXISTS idx_orders_user ON orders(user_id, status);
+CREATE INDEX IF NOT EXISTS idx_trades_market ON trades(currency, term_months);
 CREATE INDEX IF NOT EXISTS idx_commitments_loan ON commitments(loan_id);
 CREATE INDEX IF NOT EXISTS idx_ledger_user ON ledger(user_id);
 `);
@@ -132,6 +162,10 @@ export function tx(fn) {
   return db.transaction(fn)();
 }
 
+/** Wallet money promised to open lend orders. It can't be withdrawn or lent elsewhere. */
+export const reservedFor = (userId) =>
+  db.prepare("SELECT COALESCE(SUM(remaining), 0) AS n FROM orders WHERE user_id = ? AND side = 'lend' AND status = 'open'").get(userId).n;
+
 /** Add (positive) or subtract (negative) money from a user's wallet and write a ledger row. */
 export function moveMoney({ userId, loanId = null, type, amount, note = '' }) {
   const u = db.prepare('SELECT wallet_balance FROM users WHERE id = ?').get(userId);
@@ -139,6 +173,7 @@ export function moveMoney({ userId, loanId = null, type, amount, note = '' }) {
   const next = u.wallet_balance + amount;
   if (!Number.isSafeInteger(next)) throw Object.assign(new Error('Amount exceeds demo limit'), { status: 400 });
   if (next < 0) throw Object.assign(new Error('Insufficient wallet balance'), { status: 400 });
+  if (amount < 0 && next < reservedFor(userId)) throw Object.assign(new Error('Some of that money is on offer in the market. Cancel an order to free it'), { status: 400 });
   db.prepare('UPDATE users SET wallet_balance = ? WHERE id = ?').run(next, userId);
   db.prepare(
     'INSERT INTO ledger (user_id, loan_id, type, amount, balance_after, note) VALUES (?,?,?,?,?,?)'

@@ -1,6 +1,8 @@
 import bcrypt from 'bcryptjs';
 import { db } from './db.js';
 import * as svc from './service.js';
+import { placeOrder } from './exchange.js';
+import { TRADERS, ORDERS } from './seed-market.js';
 
 const pass = bcrypt.hashSync('password123', 10);
 const mk = (email, name, role, country = 'IN') => {
@@ -78,6 +80,15 @@ for (const [email, name, country, cibilScore, city, state, pincode, title, amoun
   const loan = svc.createLoan(id, { title, amountRequested, annualRateBps, termMonths, paymentFrequency });
   if (funded) svc.fundLoan(loan.id, vikram, funded);
 }
+
+// The exchange: a few trades already made, and orders waiting on both sides
+const traders = {};
+for (const [name, role, country, cibilScore, wallet] of TRADERS) {
+  const first = name.split(' ')[0], id = traders[first] = mk(`${first.toLowerCase()}@crebit.test`, name, role, country);
+  if (role === 'lender') svc.deposit(id, wallet, 'Demo wallet top-up');
+  else svc.upsertProfile(id, { fullName: name, cibilScore, monthlyIncome: country === 'IN' ? 6_000_000 : 520_000, employmentType: 'self_employed', addressLine: '1 Example Street', city: country === 'IN' ? 'Jaipur' : 'Columbus', state: country === 'IN' ? 'Rajasthan' : 'Ohio', pincode: country === 'IN' ? '302001' : '43004' });
+}
+for (const [who, termMonths, amount, rate, minScore] of ORDERS) placeOrder(traders[who], { termMonths, amount: amount * 100, rateBps: rate * 100, minScore });
 
 console.log('Seeded. Demo accounts (password: password123):');
 console.log('  borrowers: asha@crebit.test, rohit@crebit.test (India), sam@crebit.test (US)');

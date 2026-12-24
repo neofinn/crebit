@@ -27,7 +27,7 @@ export function Borrow() {
   }
   return (
     <form className="borrow narrow" onSubmit={submit}>
-      <PageHead title="Say what you need" sub="You set the terms. Lenders decide whether to join in." />
+      <PageHead back="/market" backLabel="Market" title="Say what you need" sub="You set the terms. Lenders decide whether to join in." />
       <p className="ask">
         I need {market.symbol}<input aria-label="Amount" className="mid" type="number" min="0.01" step="0.01" required placeholder="amount" value={f.amount} onChange={set('amount')} /> for <input aria-label="What it's for" className="long" required maxLength={80} placeholder="a shop extension" value={f.title} onChange={set('title')} />.
         I'll pay <input aria-label="Interest, percent a year" className="tiny" type="number" min="0" max="60" step="0.01" required value={f.rate} onChange={set('rate')} />% a year and repay <select aria-label="How you repay" value={f.frequency} onChange={set('frequency')}><option value="monthly">monthly</option><option value="quarterly">quarterly</option><option value="bullet">all at once</option></select> over <input aria-label="Months" className="tiny" type="number" min="1" max="360" required value={f.term} onChange={set('term')} /> months.

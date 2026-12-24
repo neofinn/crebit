@@ -14,7 +14,7 @@ export function Me() {
     <div className="narrow">
       <PageHead title={user.name} sub={`${user.role === 'lender' ? 'Lender' : 'Borrower'} in ${user.country === 'US' ? 'the ' : ''}${market.name}. ${user.email}`} />
       <ul className="rows">
-        <Row to="/wallet" title="Wallet" sub={`${moneyIn(user.currency)(user.walletBalance)} free. Add, withdraw and see every movement.`} />
+        <Row to="/wallet" title="Wallet" sub={`${moneyIn(user.currency)(user.available)} free. Add, withdraw and see every movement.`} />
         {user.role === 'borrower' && <Row to="/profile" title="Credit profile" sub={profile ? `${market.score} ${profile.cibil_score}, self-reported` : 'Needed before you can borrow'} />}
         {user.role === 'borrower' && <Row to="/lend" title="Other people borrowing" sub="See what terms others are offering" />}
         <Row to="/bank" title="Test bank and ledger" sub="Link a fictional US bank, or check the records" />

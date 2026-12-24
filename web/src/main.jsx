@@ -5,6 +5,7 @@ import './styles.css';
 import { AuthProvider, useAuth } from './auth.jsx';
 import { Layout } from './components.jsx';
 import { Login, Register } from './pages/Auth.jsx';
+import { Market } from './pages/Market.jsx';
 import { Lend } from './pages/Lend.jsx';
 import { Home } from './pages/Home.jsx';
 import { Borrow } from './pages/Borrow.jsx';
@@ -35,6 +36,7 @@ function App() {
       <Route path="/register" element={<Register />} />
       <Route element={<Layout />}>
         <Route path="/" element={<Start />} />
+        <Route path="/market" element={<RequireAuth><Market /></RequireAuth>} />
         <Route path="/lend" element={<Lend />} />
         <Route path="/loans/:id" element={<LoanDetail />} />
         <Route path="/profile" element={<RequireAuth role="borrower"><Profile /></RequireAuth>} />

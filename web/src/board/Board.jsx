@@ -42,7 +42,7 @@ export function Board({ loans, user, onLend, detail, addMoney = null, signIn = n
   const picked = open.filter((l) => canLend(l) && pledges[l.id]).map((l) => ({ loan: l, amount: parsePledge(pledges[l.id]), gap: gapOf(l) }));
   const valid = picked.length > 0 && picked.length <= 100 && picked.every((p) => p.amount > 0 && p.amount <= p.gap);
   const total = picked.reduce((s, p) => s + p.amount, 0);
-  const money = moneyIn(user?.currency), market = marketFor(user?.currency), short = total - (user?.walletBalance ?? 0);
+  const money = moneyIn(user?.currency), market = marketFor(user?.currency), short = total - (user?.available ?? 0);
   const set = (id, raw) => { setMessage(''); setPledges((old) => ({ ...old, [id]: raw })); };
   useEffect(() => { if (!picked.length && sheet.current?.open) sheet.current.close(); }, [picked.length]);
 
@@ -97,7 +97,7 @@ export function Board({ loans, user, onLend, detail, addMoney = null, signIn = n
           <ul>{picked.map((p) => <li key={p.loan.id}><span>{p.loan.borrower_name}<small>{p.loan.title}</small></span><b>{money(p.amount)}</b></li>)}</ul>
           <p>If everyone repays on time, that comes to about <b>{money(picked.reduce((s, p) => s + estimateRepayment(p.amount, p.loan), 0))}</b> with interest. This demo doesn't collect interest yet, so only the amount lent comes back.</p>
           {error && <p className="error-box" role="alert">{error}</p>}
-          {short > 0 ? <><p className="error-box">You have {money(user.walletBalance)} free. You need {money(short)} more.</p>{addMoney}</>
+          {short > 0 ? <><p className="error-box">You have {money(user.available)} free. You need {money(short)} more.</p>{addMoney}</>
             : <button type="button" className="btn wide" disabled={busy || !valid} onClick={lend}>{busy ? 'Lending…' : `Lend ${money(total)}`}</button>}
           <button type="button" className="text-link" disabled={busy} onClick={() => sheet.current.close()}>Keep choosing</button>
         </div>

@@ -3,6 +3,8 @@
 import { MARKETS, marketFor } from '../markets.js';
 import { moneyIn } from '../api.js';
 import { schedule } from '../returns.js';
+import { TERMS, TICK_BPS, LOTS, checkOrder, plan, quote, book } from '../../../server/src/matching.js';
+import { TRADERS, ORDERS } from '../../../server/src/seed-market.js';
 
 const fail = (message) => { throw new Error(message); };
 const whole = (n) => Number.isSafeInteger(n) && n > 0;
@@ -11,6 +13,7 @@ const sum = (rows, f) => rows.reduce((s, r) => s + f(r), 0);
 
 export function createBank(saved) {
   let s = saved ?? { users: [], profiles: {}, loans: [], commitments: [], escrow: [], ledger: [], payments: [], draws: [] };
+  s.orders ??= []; s.trades ??= []; // state saved before the exchange existed
   const user = (id) => s.users.find((u) => u.id === id) ?? fail('Account not found');
   const loanOf = (id) => s.loans.find((l) => l.id === id) ?? fail('Loan not found');
   const add = (rows, row) => { rows.push({ id: rows.length + 1, created_at: now(), ...row }); return rows.at(-1); };
@@ -20,6 +23,7 @@ export function createBank(saved) {
   function move(userId, loanId, type, amount, note) {
     const u = user(userId), next = u.walletBalance + amount;
     if (next < 0) fail('Insufficient wallet balance');
+    if (amount < 0 && next < onOffer(userId)) fail('Some of that money is on offer in the market. Cancel an order to free it');
     u.walletBalance = next;
     add(s.ledger, { user_id: userId, loan_id: loanId, type, amount, balance_after: next, note });
   }
@@ -140,10 +144,55 @@ export function createBank(saved) {
     return { currency, simulated: true, held, received: of('hold'), released: of('release'), refunded: of('refund'), reconciled: held === owed };
   }
 
+  const onOffer = (id) => sum(s.orders.filter((o) => o.user_id === id && o.side === 'lend' && o.status === 'open'), (o) => o.remaining);
+  const account = (id) => ({ ...user(id), onOffer: onOffer(id), available: user(id).walletBalance - onOffer(id) });
+  const waitingIn = (currency, term) => s.orders.filter((o) => o.currency === currency && o.term_months === term && o.status === 'open').map((o) => ({ ...o, score: s.profiles[o.user_id]?.cibil_score ?? null }));
+  function checked(me, { amount, rateBps, termMonths, minScore = null }) {
+    const u = user(me), side = u.role === 'lender' ? 'lend' : 'borrow';
+    if (side === 'borrow' && !s.profiles[me]) fail('Set up your credit profile before you borrow');
+    checkOrder({ amount, rateBps, termMonths, minScore }, marketFor(u.currency));
+    return { side, rate_bps: rateBps, remaining: amount, min_score: minScore, score: s.profiles[me]?.cibil_score ?? null, term_months: termMonths, currency: u.currency };
+  }
+  const myOrders = (me) => s.orders.filter((o) => o.user_id === me).map((o) => ({ ...o, trades: s.trades.filter((t) => o.id === (o.side === 'lend' ? t.lend_order_id : t.borrow_order_id)) })).reverse();
+  function place(me, input) {
+    const { score, ...order } = checked(me, input);
+    if (order.side === 'lend' && order.remaining > account(me).available) fail("You don't have that much free in your wallet");
+    const waiting = waitingIn(order.currency, order.term_months);
+    const mine = add(s.orders, { user_id: me, ...order, amount: order.remaining, status: 'open' });
+    for (const f of plan({ ...order, score }, waiting).fills) {
+      const other = s.orders.find((o) => o.id === f.orderId), [lend, borrow] = order.side === 'lend' ? [mine, other] : [other, mine];
+      for (const o of [lend, borrow]) { o.remaining -= f.amount; if (!o.remaining) o.status = 'filled'; }
+      const loan = post(borrow.user_id, { title: `${order.term_months}-month market loan`, amountRequested: f.amount, annualRateBps: f.rate_bps, termMonths: order.term_months, paymentFrequency: 'monthly' });
+      fund(lend.user_id, loan.id, f.amount);
+      add(s.trades, { lend_order_id: lend.id, borrow_order_id: borrow.id, loan_id: loan.id, currency: order.currency, term_months: order.term_months, rate_bps: f.rate_bps, amount: f.amount });
+    }
+    return myOrders(me).find((o) => o.id === mine.id);
+  }
+  function cancelOrder(me, id) {
+    const o = s.orders.find((o) => o.id === id && o.user_id === me) ?? fail('Order not found');
+    if (o.status !== 'open') fail('This order is no longer waiting');
+    o.status = 'cancelled';
+    return myOrders(me).find((x) => x.id === id);
+  }
+  function market(me, term) {
+    const u = user(me), { currency } = u, trades = (t) => s.trades.filter((x) => x.currency === currency && x.term_months === t).reverse();
+    return {
+      term, currency, lot: LOTS[currency], tickBps: TICK_BPS, terms: TERMS.map((t) => ({ term: t, lastBps: trades(t)[0]?.rate_bps ?? null })),
+      ...book(waitingIn(currency, term), { id: me, role: u.role, score: s.profiles[me]?.cibil_score ?? null }),
+      trades: trades(term).slice(0, 20).map(({ id, rate_bps, amount, created_at }) => ({ id, rate_bps, amount, created_at })),
+    };
+  }
+
   function request(me, method, url, body = {}) {
     const { pathname, searchParams: q } = new URL(url, 'http://demo');
     const [, , root, id, action] = pathname.split('/'), key = `${method} ${root}`;
-    if (key === 'GET me') return { user: user(me), profile: s.profiles[me] ?? null };
+    if (key === 'GET me') return { user: account(me), profile: s.profiles[me] ?? null };
+    if (key === 'GET market') return market(me, Number(q.get('term')));
+    if (key === 'GET orders') return myOrders(me);
+    if (key === 'POST orders') {
+      if (id === 'quote') { const o = checked(me, body); return quote(o, waitingIn(o.currency, o.term_months)); }
+      return id ? cancelOrder(me, Number(id)) : place(me, body);
+    }
     if (key === 'GET portfolio') return portfolio(me);
     if (key === 'GET escrow') return escrow(user(me).currency);
     if (key === 'PUT profile') return saveProfile(me, body);
@@ -215,5 +264,16 @@ export function seed(bank) {
     const loan = post(id, title, amount, bps, term, frequency);
     if (funded) lend(vikram, loan, funded);
   }
+  seedMarket(bank);
   return { meera, asha, grace, sam };
+}
+
+export function seedMarket({ addUser, call }) {
+  const ids = {};
+  for (const [name, role, country, cibilScore, wallet] of TRADERS) {
+    const id = ids[name.split(' ')[0]] = addUser(name, role, country), india = country === 'IN';
+    if (role === 'lender') call(id, 'POST', '/api/wallet/deposit', { amount: wallet });
+    else call(id, 'PUT', '/api/profile', { fullName: name, cibilScore, monthlyIncome: india ? 6_000_000 : 520_000, employmentType: 'self_employed', addressLine: '1 Example Street', city: india ? 'Jaipur' : 'Columbus', state: india ? 'Rajasthan' : 'Ohio', pincode: india ? '302001' : '43004' });
+  }
+  for (const [who, termMonths, amount, rate, minScore] of ORDERS) call(ids[who], 'POST', '/api/orders', { termMonths, amount: amount * 100, rateBps: rate * 100, minScore });
 }

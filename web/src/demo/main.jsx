@@ -6,18 +6,20 @@ import { Ctx } from '../auth.jsx';
 import { Layout, PageHead } from '../components.jsx';
 import { Borrow } from '../pages/Borrow.jsx';
 import { Home } from '../pages/Home.jsx';
+import { Market } from '../pages/Market.jsx';
 import { Lend } from '../pages/Lend.jsx';
 import { Me } from '../pages/Me.jsx';
 import { LoanDetail } from '../pages/LoanDetail.jsx';
 import { Profile } from '../pages/Profile.jsx';
 import { Wallet } from '../pages/Wallet.jsx';
-import { createBank, seed } from './bank.js';
+import { createBank, seed, seedMarket } from './bank.js';
 import '../styles.css';
 import './demo.css';
 
 function start(saved) {
   const bank = createBank(saved.bank);
   const people = saved.people ?? seed(bank);
+  if (saved.bank && !saved.bank.trades?.length) seedMarket(bank);
   const at = { me: saved.me ?? people.meera, path: saved.path ?? '/' };
   setTransport(async (method, url, body) => bank.call(at.me, method, url, body));
   // Keep a viewer's place and changes when a new version of the page loads.
@@ -40,6 +42,7 @@ function start(saved) {
           <Routes>
             <Route element={<Layout />} key={me}>
               <Route path="/" element={<Home key={me} />} />
+              <Route path="/market" element={<Market />} />
               <Route path="/lend" element={<Lend />} />
               <Route path="/loans/:id" element={<LoanDetail />} />
               <Route path="/wallet" element={<Wallet />} />

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { api, moneyIn, toMinor } from '../api.js';
 import { marketFor } from '../markets.js';
 import { useAuth } from '../auth.jsx';
@@ -36,7 +37,8 @@ export function Wallet() {
       <PageHead title="Wallet" back="/" />
       <section className="card">
         <p>Free to lend or withdraw</p>
-        <div className="headline">{money(user?.walletBalance || 0)}</div>
+        <div className="headline">{money(user?.available || 0)}</div>
+        {user?.onOffer > 0 && <p>{money(user.onOffer)} more is on offer in the market. <Link to="/market">See your orders</Link></p>}
         {err && <div className="error-box" role="alert">{err}</div>}
         {msg && <div className="success-box" role="status">{msg}</div>}
         <form className="form" onSubmit={(e) => { e.preventDefault(); op('deposit'); }}>

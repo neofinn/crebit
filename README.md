@@ -18,10 +18,24 @@ The seed creates fictional accounts: borrower `asha@crebit.test` and lender `mee
 
 ## Try the exchange
 
-1. As a borrower, complete a fictional credit profile, then post an amount, annual interest rate, term, repayment frequency and purpose.
-2. As a lender, add demo money under Wallet, then open **Live Loans**. Add one or more loans, choose **Continue** and set the most to lend per loan. The ledger debits your wallet; the money remains held, not drawn.
-3. As the borrower, draw some or all of the held amount. Or wait: reaching the target does not automatically disburse anything. Later commitments and draws are possible while there is capacity.
-4. An undrawn request can be cancelled to refund commitments. Principal repayments from the demo wallet are allocated to lenders. Interest schedules are illustrative, not a servicing or collection system.
+1. As a lender, open **Market** and place a lend order, such as ₹1,00,000 for 12 months at 12% or more.
+2. As a borrower with a credit profile, open **Market** and bid, such as ₹40,000 at 13% or less. The orders match and make a loan at 12%, with its money in escrow. The other ₹60,000 keeps waiting.
+3. Or skip the order book: a borrower can post a loan request with its own terms, and a lender can browse requests and choose how much to lend to each.
+4. As the borrower, draw some or all of the held amount. Or wait: reaching the target does not automatically disburse anything. Later commitments and draws are possible while there is capacity.
+5. An undrawn loan can be cancelled to refund commitments. Principal repayments from the demo wallet are allocated to lenders. Interest schedules are illustrative, not a servicing or collection system.
+
+### How orders match
+
+Money is what trades, and its price is the interest rate. Lenders sell at a minimum rate; borrowers buy at a maximum rate. Each currency and loan length (3, 6, 12 or 24 months, repaid monthly) is a separate market.
+
+- The best rate trades first, then the oldest order. A trade happens at the rate of the order that was already waiting.
+- An order can fill in parts. Each trade creates one loan between one lender and one borrower.
+- Amounts are multiples of ₹1,000 or $10, and rates are multiples of 0.25%.
+- An open lend order reserves its unfilled amount in the lender's wallet. That money can't be withdrawn or lent elsewhere until the order fills or is cancelled. A bid reserves nothing.
+- A lender can set a minimum self-reported credit score. Borrowers below it don't see or match that offer.
+- The order book and trade list show no names. The two sides see each other on the loan itself.
+
+The rules are in `server/src/matching.js`, which the server and the standalone demo share. `server/src/exchange.js` applies them in one database transaction.
 
 ## Markets and simulated escrow
 
@@ -61,9 +75,9 @@ The CLI opens the database read-only, accepts legitimate later appends and exits
 
 ## Interface
 
-The app is designed for phones first and has three places: **My money**, **Lend** (or **Borrow**) and **Me**.
+The app is designed for phones first and has three places: **My money**, **Market** and **Me**.
 
-Its one recurring picture is a sum of money split by where it is. Colour always means the same thing: white is free, marigold is waiting in escrow, plum is with a borrower, stripes are not raised yet and green has come back. Lenders drag across what a loan still needs; borrowers fill in a sentence. `web/src/components.jsx` holds the picture and `web/src/styles.css` the colours.
+Its one recurring picture is a sum of money split by where it is. Colour always means the same thing: white is free, blue is on offer in the market, marigold is waiting in escrow, plum is with a borrower, stripes are not raised yet and green has come back. Lenders drag across what a loan still needs; borrowers fill in a sentence. `web/src/components.jsx` holds the picture and `web/src/styles.css` the colours.
 
 - **Live Loans** lists requests in the lender's currency that still need funding, with filtering, sorting and selection. **Available to fund** is requested minus funded. **Term left** starts on the first draw; before that it shows the full term.
 - **Confirm loan** lends up to one amount per selected loan. A loan that needs less gets only what it still needs. `POST /api/loans/fund-many` funds all selected loans in one transaction, so if any one fails, none are funded.

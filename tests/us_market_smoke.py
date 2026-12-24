@@ -32,7 +32,7 @@ with sync_playwright() as playwright:
         return p.locator('.figure').filter(has=p.get_by_text(label, exact=True)).locator('.v')
 
     lender = login('grace', 1200)
-    tab(lender, 'Lend')
+    tab(lender, 'Market'); expect(lender.get_by_role('heading', name='Money costs 9.50% a year')).to_be_visible(); lender.get_by_role('link', name='Browse loan requests').click()
     card = lender.locator('article.need').filter(has_text='Coffee roaster')
     expect(card).to_contain_text('$12,000'); expect(card).to_contain_text('$7,000')
     expect(lender.get_by_text('Shop expansion', exact=True)).to_have_count(0)
@@ -50,7 +50,7 @@ with sync_playwright() as playwright:
     assert borrower.evaluate('document.documentElement.scrollWidth <= innerWidth'), 'Mobile page overflows'
 
     tab(lender, 'Me'); lender.get_by_role('link', name='Wallet').click()
-    for label, value in [('Held now', '$3,500'), ('Received from lenders', '$6,500'), ('Released to borrowers', '$3,000'), ('Refunded to lenders', '$0')]:
+    for label, value in [('Held now', '$4,000'), ('Received from lenders', '$7,000'), ('Released to borrowers', '$3,000'), ('Refunded to lenders', '$0')]:
         expect(figure(lender, label)).to_have_text(value)
     expect(lender.get_by_text('Escrow matches every lender commitment.')).to_be_visible()
     lender.screenshot(path=str(shots / 'crebit-us-wallet.png'), full_page=True)

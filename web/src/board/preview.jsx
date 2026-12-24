@@ -22,7 +22,7 @@ function Demo() {
   return (
     <div className="shell">
       <header className="topbar"><b className="brand">crebit</b><span>{moneyIn('INR')(balance)} free</span></header>
-      <main className="page"><Board loans={loans} user={{ id: 10, role: 'lender', currency: 'INR', walletBalance: balance }} detail={(l) => l.title} onLend={lend} /></main>
+      <main className="page"><Board loans={loans} user={{ id: 10, role: 'lender', currency: 'INR', available: balance }} detail={(l) => l.title} onLend={lend} /></main>
       <footer className="footer-note">Fictional requests. Refresh to reset. No bank link or real transaction.</footer>
     </div>
   );

@@ -14,7 +14,7 @@ export function AuthProvider({ children }) {
     try {
       const me = await api('GET', '/api/me');
       setUser(me.user); setProfile(me.profile);
-    } catch { setToken(null); setUser(null); }
+    } catch (e) { if (e.status === 401) { setToken(null); setUser(null); } } // a failed connection doesn't sign anyone out
     setLoading(false);
   }
 

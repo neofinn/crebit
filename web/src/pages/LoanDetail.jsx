@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { api, moneyIn, fmtRate, freqLabel, loanRef, toMinor } from '../api.js';
+import { api, moneyIn, fmtRate, toMinor } from '../api.js';
 import { marketFor } from '../markets.js';
 import { useAuth } from '../auth.jsx';
 import { estimateRepayment } from '../returns.js';
-import { Icon } from '../icons.jsx';
-import { EscrowBar, PageHead, StatusTag } from '../components.jsx';
+import { Pledge, parsePledge } from '../board/Pledge.jsx';
+import '../board/board.css';
+import { EscrowBar, PageHead, STATUS, firstName } from '../components.jsx';
 
 const EMPLOYMENT = { salaried: 'Salaried', self_employed: 'Self-employed', business: 'Business owner', student: 'Student', other: 'Other' };
 
@@ -25,6 +26,8 @@ export function LoanDetail() {
   const [err, setErr] = useState('');
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
+  const [raw, setRaw] = useState('');
 
   const load = useCallback(() => api('GET', `/api/loans/${id}`).then(setLoan).catch((e) => setErr(e.message)), [id]);
   useEffect(() => { load(); }, [load, user?.id]);
@@ -51,75 +54,52 @@ export function LoanDetail() {
   const canSettle = isBorrower && ['disbursed','funded'].includes(loan.status) && outstanding > 0;
   const canCancel = isBorrower && ['open','funded'].includes(loan.status) && loan.amount_disbursed === 0;
 
-  const section = (icon, title, body, open = false) => <details className="accordion" open={open}><summary><Icon name={icon} />{title}</summary><div>{body}</div></details>;
-  const facts = (rows) => <dl className="facts">{rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>;
-  const example = Math.min(gap, market.quickLend[0]);
+  const active = ['open', 'funded', 'disbursed'].includes(loan.status);
+  const pledge = parsePledge(raw), okPledge = pledge > 0 && pledge <= gap, short = pledge - (user?.available ?? 0);
+  const [first] = loan.schedule;
 
   return (
-    <div className="stack narrow">
-      <PageHead title={isBorrower ? 'Your loan' : 'Borrower details'} back={isBorrower ? '/portfolio' : '/loans'} />
-      <div className="loan-title"><div><h2>{loan.title}</h2><p className="muted">{loan.borrower_name} · {loan.city}, {loan.state}</p><small className="muted">Loan ID: {loanRef(loan.id)}</small></div><StatusTag status={loan.status} /></div>
-
-      <section className="card">
-        <dl className="loan-facts three">
-          <div><dt>Loan amount</dt><dd>{money(loan.amount_requested)}</dd></div>
-          <div><dt>Interest</dt><dd className="good">{fmtRate(loan.annual_rate_bps)}</dd></div>
-          <div><dt>Term</dt><dd>{loan.term_months} months</dd></div>
-        </dl>
-        <EscrowBar loan={loan} />
-        <div className="range-ends"><span>Already funded: <b>{money(loan.amount_funded)}</b></span><span>Available to fund: <b>{money(gap)}</b></span></div>
-      </section>
-
+    <div className="loan">
+      <PageHead back={isBorrower ? '/' : '/lend'} backLabel={isBorrower ? 'My money' : 'Everyone'} title={loan.title}
+        sub={`${isBorrower ? 'You' : loan.borrower_name} asked for ${money(loan.amount_requested)} at ${fmtRate(loan.annual_rate_bps)}, repaid ${loan.payment_frequency === 'bullet' ? 'in one payment' : loan.payment_frequency} over ${loan.term_months} months.`} />
+      <EscrowBar loan={loan} />
+      <p className="state">{STATUS[loan.status]}{loan.disbursed_at && active ? `, first drawn ${loan.disbursed_at.slice(0, 10)}` : ''}</p>
       {err && <div className="error-box" role="alert">{err}</div>}
       {msg && <div className="success-box" role="status">{msg}</div>}
 
-      {canDisburse && (
-        <section className="card">
-          <h2>Draw funds</h2>
-          <p className="muted small">{money(held)} is held for you in escrow. Take some now, or wait until the full amount is funded.</p>
-          <DisburseForm loan={loan} held={held} busy={busy} onDisburse={(amount, destination) => act(() => api('POST', `/api/loans/${loan.id}/disburse`, { amount, destination }), 'Demo draw recorded. No real money moved.')} />
-        </section>
-      )}
-      {isBorrower && held === 0 && loan.amount_disbursed === 0 && loan.status === 'open' && <p className="muted">No money is held yet. Lenders need to fund your request before you can draw.</p>}
-      {isBorrower && loan.amount_disbursed > 0 && gap > 0 && !canDisburse && loan.status !== 'closed' && <p className="muted">You've drawn everything held so far. You can draw more once lenders fund the remaining {money(gap)}.</p>}
-      {canSettle && (
-        <section className="card">
-          <h2>Repay principal</h2>
-          <p className="muted small">Outstanding principal: <b>{money(outstanding)}</b>. It goes back to your lenders in proportion to what they lent.</p>
-          <SettleForm currency={loan.currency} outstanding={outstanding} busy={busy} onSettle={(amount) => act(() => api('POST', `/api/loans/${loan.id}/settle`, { amount }), 'Repayment sent to lenders.')} />
-        </section>
-      )}
-
-      {canFund && (
-        <section>
-          <h2 className="block-title">See how your money can grow</h2>
-          <div className="grow-cards"><div className="card"><b>Lend</b><p><span className="accent">{money(example)}</span> in this loan</p></div><Icon name="right" /><div className="card"><b>Get back</b><p>about <span className="good">{money(estimateRepayment(example, loan))}</span> in {loan.term_months} months</p></div></div>
-          <p className="note"><b>Note:</b> This is an estimate and assumes every payment is made on time. This demo doesn't collect interest yet, so only the amount lent is paid back.</p>
-        </section>
-      )}
-      {isLender && user.currency !== loan.currency && <p className="muted">This loan is in {market.name}. You can only fund loans in your own currency.</p>}
-      {isLender && gap <= 0 && ['open', 'funded'].includes(loan.status) && <p className="muted">This request is fully funded.</p>}
-
-      {section('file', 'Loan details', facts([
-        ['Purpose', loan.purpose || 'Not stated'], ['Loan amount', money(loan.amount_requested)], ['Drawn by borrower', money(loan.amount_disbursed)],
-        ['Term', `${loan.term_months} months`], ['Repayment', freqLabel[loan.payment_frequency]], ['Interest', fmtRate(loan.annual_rate_bps)],
-      ]), true)}
-      {section('account', 'Borrower profile', <>{facts([
-        ['Name', loan.borrower_name], ['Location', `${loan.city}, ${loan.state}`], [market.score, loan.cibil_score ?? 'Not provided'],
-        ['Employment', EMPLOYMENT[loan.employment_type] ?? 'Not stated'], ...(user ? [['Monthly income', loan.monthly_income != null ? money(loan.monthly_income) : 'Not provided']] : []),
-      ])}<p className="muted small pad">Reported by the borrower. Crebit has not checked it.</p></>)}
-      {section('coins', `Lenders (${loan.commitments.length})`, loan.commitments.length === 0 ? <p className="muted pad">No lenders yet.</p> : (
-        <table>
-          <thead><tr><th>Lender</th><th className="r">Committed</th><th className="r">Released</th><th>Status</th></tr></thead>
-          <tbody>{loan.commitments.map((c) => <tr key={c.id}><td>{isLender || isBorrower ? c.lender_name : 'Lender #' + c.lender_id}</td><td className="r num">{money(c.amount)}</td><td className="r num">{money(c.amount_released)}</td><td><span className={`tag ${c.status}`}>{c.status}</span></td></tr>)}</tbody>
-        </table>
-      ))}
-      {loan.disbursements.length > 0 && section('trend', 'Draws', <table><thead><tr><th>Date</th><th className="r">Amount</th></tr></thead><tbody>{loan.disbursements.map((d) => <tr key={d.id}><td>{d.created_at}</td><td className="r num">{money(d.amount)}</td></tr>)}</tbody></table>)}
-      {section('calendar', 'Repayment schedule', <><p className="muted small pad">Illustration based on {loan.amount_disbursed > 0 ? 'the amount drawn' : 'the full requested amount'}.</p><table><thead><tr><th>#</th><th className="r">Due (month)</th><th className="r">Payment</th></tr></thead><tbody>{loan.schedule.map((s) => <tr key={s.n}><td>{s.n}</td><td className="r">{s.dueMonth}</td><td className="r num">{money(s.amount)}</td></tr>)}</tbody></table></>)}
-
-      {canCancel && <button className="btn ghost" disabled={busy} onClick={() => { if (window.confirm('Cancel this request? Held money goes back to lenders.')) act(() => api('POST', `/api/loans/${loan.id}/cancel`), 'Request cancelled and held funds returned to lenders.'); }}>Cancel request & return held funds</button>}
-      {canFund && <div className="action-bar"><Link className="btn primary wide" to="/loans" state={{ select: [loan.id], confirm: true }}>Lend to this borrower</Link></div>}
-      {!user && gap > 0 && ['open', 'disbursed'].includes(loan.status) && <div className="action-bar"><Link className="btn primary wide" to="/login">Sign in to lend</Link></div>}
+      <div className="loan-columns">
+        <div className="loan-main">
+          {canFund && (
+            <form className="act" onSubmit={(e) => { e.preventDefault(); if (okPledge && short <= 0) act(async () => { await api('POST', `/api/loans/${loan.id}/fund`, { amount: pledge }); setRaw(''); }, `${money(pledge)} lent. It waits in escrow until ${firstName(loan.borrower_name)} draws it.`); }}>
+              <h2>Lend to {firstName(loan.borrower_name)}</h2>
+              <Pledge gap={gap} currency={loan.currency} label={loan.title} value={raw} onChange={setRaw} disabled={busy} />
+              {okPledge && <p>If it's all repaid on time, about <b>{money(estimateRepayment(pledge, loan))}</b> with interest. This demo doesn't collect interest yet, so only the amount lent comes back.</p>}
+              {okPledge && short > 0 ? <p>You need {money(short)} more. <Link to="/wallet">Add money</Link></p> : <button className="btn" disabled={busy || !okPledge}>{busy ? 'Working…' : okPledge ? `Lend ${money(pledge)}` : 'Lend'}</button>}
+            </form>
+          )}
+          {canDisburse && <section className="act held"><h2>{money(held)} is ready to draw</h2><p>Take some now, or wait until everything is raised.</p><DisburseForm loan={loan} held={held} busy={busy} onDisburse={(amount, destination) => act(() => api('POST', `/api/loans/${loan.id}/disburse`, { amount, destination }), 'Demo draw recorded. No real money moved.')} /></section>}
+          {canSettle && <section className="act"><h2>{money(outstanding)} to repay</h2><p>Whatever you repay goes back to your lenders, in proportion to what they lent. It comes from your wallet.</p><SettleForm currency={loan.currency} outstanding={outstanding} busy={busy} onSettle={(amount) => act(() => api('POST', `/api/loans/${loan.id}/settle`, { amount }), 'Repayment sent to lenders.')} /></section>}
+          {isBorrower && active && held === 0 && gap > 0 && <p>Nothing is waiting in escrow right now. You can draw once lenders add more.</p>}
+          {isLender && user.currency !== loan.currency && <p>This loan is in {market.name}. You can only lend in your own currency.</p>}
+          {isLender && gap <= 0 && active && <p>This loan is fully funded.</p>}
+          {!user && gap > 0 && active && <Link className="btn" to="/login">Sign in to lend</Link>}
+          {loan.purpose && <section><h2>{isBorrower ? 'What you told lenders' : `In ${firstName(loan.borrower_name)}'s words`}</h2><p className="words">{loan.purpose}</p></section>}
+          <section><h2>Lenders</h2>{loan.commitments.length === 0 ? <p className="muted">Nobody has lent yet.</p> : <ul className="rows">{loan.commitments.map((c) => <li className="line" key={c.id}><span className="grow">{c.lender_id === user?.id ? 'You' : user ? c.lender_name : `Lender ${c.lender_id}`}<small>{c.status === 'refunded' ? 'Returned' : c.amount_released === 0 ? 'Waiting in escrow' : c.amount_released === c.amount ? 'Drawn' : `${money(c.amount_released)} drawn so far`}</small></span><b>{money(c.amount)}</b></li>)}</ul>}</section>
+        </div>
+        <aside>
+          <h2>{isBorrower ? 'What lenders see' : `About ${firstName(loan.borrower_name)}`}</h2>
+          <dl className="facts">
+            <div><dt>{market.score}</dt><dd>{loan.cibil_score ?? 'Not given'}</dd></div>
+            {user && <div><dt>Monthly income</dt><dd>{loan.monthly_income != null ? money(loan.monthly_income) : 'Not given'}</dd></div>}
+            <div><dt>Work</dt><dd>{EMPLOYMENT[loan.employment_type] ?? 'Not given'}</dd></div>
+            <div><dt>Lives in</dt><dd>{loan.city}, {loan.state}</dd></div>
+          </dl>
+          <p className="muted">Self-reported. Crebit hasn't checked it.</p>
+          {first && <details><summary>Repayment plan: {money(first.amount)}{loan.schedule.length > 1 ? ` × ${loan.schedule.length}` : ' once'}</summary><p className="muted">An illustration for {loan.amount_disbursed > 0 ? 'the amount drawn' : 'the full amount'}.</p><ol className="plan">{loan.schedule.map((s) => <li key={s.n}><span>Month {s.dueMonth}</span><b>{money(s.amount)}</b></li>)}</ol></details>}
+          {loan.disbursements.length > 0 && <details><summary>{loan.disbursements.length} {loan.disbursements.length === 1 ? 'draw' : 'draws'}</summary><ol className="plan">{loan.disbursements.map((d) => <li key={d.id}><span>{d.created_at.slice(0, 10)}</span><b>{money(d.amount)}</b></li>)}</ol></details>}
+          {canCancel && <button className="text-link leave" disabled={busy} onClick={() => { if (!cancelling) return setCancelling(true); setCancelling(false); act(() => api('POST', `/api/loans/${loan.id}/cancel`), 'Request cancelled and held funds returned to lenders.'); }}>{cancelling ? 'Tap again to cancel this request' : 'Cancel this request'}</button>}
+        </aside>
+      </div>
     </div>
   );
 }
@@ -142,7 +122,7 @@ function DisburseForm({ loan, held, busy, onDisburse }) {
           <select required value={dest} onChange={(e) => setDest(e.target.value)}><option value="">Choose destination</option><option>Demo account</option></select>
         </div>
       </div>
-      <button className="btn primary" disabled={busy} style={{ justifySelf: 'start' }}>{busy ? 'Working…' : all ? `Draw all ${money(held)}` : 'Draw this amount'}</button>
+      <button className="btn" disabled={busy} style={{ justifySelf: 'start' }}>{busy ? 'Working…' : all ? `Draw all ${money(held)}` : 'Draw this amount'}</button>
     </form>
   );
 }

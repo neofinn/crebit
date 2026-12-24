@@ -7,9 +7,10 @@ import jwt from 'jsonwebtoken';
 import path from 'node:path';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { db } from './db.js';
+import { db, reservedFor } from './db.js';
 import * as svc from './service.js';
 import * as escrow from './escrow.js';
+import * as exchange from './exchange.js';
 import { marketOf } from './markets.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -31,7 +32,7 @@ function auth(req, res, next) {
   try { req.user = jwt.verify(token, SECRET); next(); }
   catch { res.status(401).json({ error: 'Invalid or expired session' }); }
 }
-const publicUser = (u) => ({ id: u.id, email: u.email, name: u.name, phone: u.phone, role: u.role, walletBalance: u.wallet_balance, country: u.country, currency: marketOf(u.country).currency });
+const publicUser = (u) => ({ id: u.id, email: u.email, name: u.name, phone: u.phone, role: u.role, walletBalance: u.wallet_balance, onOffer: reservedFor(u.id), available: u.wallet_balance - reservedFor(u.id), country: u.country, currency: marketOf(u.country).currency });
 
 /* ---------------- Auth ---------------- */
 app.post('/api/auth/register', wrap((req) => {
@@ -112,6 +113,13 @@ app.post('/api/loans/:id/disburse', auth, wrap((req) =>
 
 app.post('/api/loans/:id/settle', auth, wrap((req) =>
   svc.settleLoan(Number(req.params.id), req.user.id, req.body?.amount ?? null)));
+
+/* ---------------- Exchange ---------------- */
+app.get('/api/market', auth, wrap((req) => exchange.market(req.user.id, Number(req.query.term))));
+app.get('/api/orders', auth, wrap((req) => exchange.myOrders(req.user.id)));
+app.post('/api/orders', auth, wrap((req) => exchange.placeOrder(req.user.id, req.body)));
+app.post('/api/orders/quote', auth, wrap((req) => exchange.quoteOrder(req.user.id, req.body)));
+app.post('/api/orders/:id/cancel', auth, wrap((req) => exchange.cancelOrder(req.user.id, Number(req.params.id))));
 
 /* ---------------- Portfolio ---------------- */
 app.get('/api/portfolio', auth, wrap((req) =>

@@ -1,0 +1,1 @@
+.demo-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; padding: 8px 20px; background: var(--wash); font-weight: 600; } .demo-bar select { min-height: 40px; max-width: 100%; padding: 0 4px; border: 0; border-bottom: 3px solid var(--marigold); background: transparent; font-weight: 700; }

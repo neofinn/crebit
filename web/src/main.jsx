@@ -5,14 +5,14 @@ import './styles.css';
 import { AuthProvider, useAuth } from './auth.jsx';
 import { Layout } from './components.jsx';
 import { Login, Register } from './pages/Auth.jsx';
-import { Marketplace } from './pages/Marketplace.jsx';
-import { PostLoan } from './pages/PostLoan.jsx';
+import { Market } from './pages/Market.jsx';
+import { Lend } from './pages/Lend.jsx';
+import { Home } from './pages/Home.jsx';
+import { Borrow } from './pages/Borrow.jsx';
+import { Me, Bank } from './pages/Me.jsx';
 import { LoanDetail } from './pages/LoanDetail.jsx';
 import { Profile } from './pages/Profile.jsx';
 import { Wallet } from './pages/Wallet.jsx';
-import { Portfolio } from './pages/Portfolio.jsx';
-import { Dashboard } from './pages/Dashboard.jsx';
-import { Account, Bank, Calculator } from './pages/Account.jsx';
 
 function RequireAuth({ children, role }) {
   const { user, loading } = useAuth();
@@ -23,10 +23,10 @@ function RequireAuth({ children, role }) {
   return children;
 }
 
-function Home() {
+function Start() {
   const { user, loading } = useAuth();
   if (loading) return <p className="muted">Loading…</p>;
-  return user ? <Dashboard key={user.id} /> : <Marketplace />;
+  return user ? <Home key={user.id} /> : <Lend />;
 }
 
 function App() {
@@ -35,15 +35,16 @@ function App() {
       <Route path="/login" element={<Login />} />
       <Route path="/register" element={<Register />} />
       <Route element={<Layout />}>
-        <Route path="/" element={<Home />} />
-        <Route path="/loans" element={<Marketplace />} />
+        <Route path="/" element={<Start />} />
+        <Route path="/market" element={<RequireAuth><Market /></RequireAuth>} />
+        <Route path="/lend" element={<Lend />} />
         <Route path="/loans/:id" element={<LoanDetail />} />
         <Route path="/profile" element={<RequireAuth role="borrower"><Profile /></RequireAuth>} />
-        <Route path="/post" element={<RequireAuth role="borrower"><PostLoan /></RequireAuth>} />
-        <Route path="/portfolio" element={<RequireAuth><Portfolio /></RequireAuth>} />
-        <Route path="/account" element={<RequireAuth><Account /></RequireAuth>} />
+        <Route path="/borrow" element={<RequireAuth role="borrower"><Borrow /></RequireAuth>} />
+        <Route path="/me" element={<RequireAuth><Me /></RequireAuth>} />
         <Route path="/bank" element={<RequireAuth><Bank /></RequireAuth>} />
-        <Route path="/calculator" element={<RequireAuth><Calculator /></RequireAuth>} />
+        {/* Addresses from the previous design */}
+        {[['/loans', '/lend'], ['/post', '/borrow'], ['/portfolio', '/'], ['/account', '/me'], ['/calculator', '/']].map(([from, to]) => <Route key={from} path={from} element={<Navigate to={to} replace />} />)}
         <Route path="/wallet" element={<RequireAuth><Wallet /></RequireAuth>} />
       </Route>
     </Routes>

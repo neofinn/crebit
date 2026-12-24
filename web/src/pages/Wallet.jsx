@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { api, moneyIn, toMinor } from '../api.js';
 import { marketFor } from '../markets.js';
 import { useAuth } from '../auth.jsx';
-import { Amount, PageHead } from '../components.jsx';
+import { PageHead } from '../components.jsx';
 
 const TYPE_LABEL = {
   deposit: 'Deposit', withdrawal: 'Withdrawal', escrow_hold: 'Held in escrow (lent)',
@@ -33,16 +34,17 @@ export function Wallet() {
 
   return (
     <div className="stack">
-      <PageHead title="Wallet" />
+      <PageHead title="Wallet" back="/" />
       <section className="card">
-        <small className="muted">Available balance</small>
-        <div className="headline"><Amount value={user?.walletBalance || 0} currency={user?.currency} /></div>
+        <p>Free to lend or withdraw</p>
+        <div className="headline">{money(user?.available || 0)}</div>
+        {user?.onOffer > 0 && <p>{money(user.onOffer)} more is on offer in the market. <Link to="/market">See your orders</Link></p>}
         {err && <div className="error-box" role="alert">{err}</div>}
         {msg && <div className="success-box" role="status">{msg}</div>}
         <form className="form" onSubmit={(e) => { e.preventDefault(); op('deposit'); }}>
           <div className="field"><label htmlFor="wallet-amount">Amount ({market.symbol})</label><input id="wallet-amount" type="number" min="0.01" step="0.01" value={amt} onChange={(e) => setAmt(e.target.value)} placeholder="Enter an amount" /></div>
           <div className="chips">{market.quickAdd.map((v) => <button type="button" key={v} onClick={() => setAmt(String((toMinor(amt || 0) + v) / 100))}>+ {money(v)}</button>)}</div>
-          <div className="button-pair"><button className="btn primary" disabled={busy || !amt} type="submit">Add money</button><button className="btn outline" disabled={busy || !amt} type="button" onClick={() => op('withdraw')}>Withdraw</button></div>
+          <div className="button-pair"><button className="btn" disabled={busy || !amt} type="submit">Add money</button><button className="btn ghost" disabled={busy || !amt} type="button" onClick={() => op('withdraw')}>Withdraw</button></div>
           <span className="hint muted small">Demo wallet. Deposits and withdrawals are simulated.</span>
         </form>
       </section>
@@ -62,9 +64,9 @@ export function Wallet() {
       <section>
         <h2 className="block-title">Transactions</h2>
         {ledger.length === 0 ? <div className="empty"><p>No transactions yet.</p></div> : (
-          <ul className="card list transactions">
+          <ul className="rows transactions">
             {ledger.map((l) => (
-              <li className="list-row" key={l.id}>
+              <li className="line" key={l.id}>
                 <span className="grow">{TYPE_LABEL[l.type] || l.type}<small>{l.note}</small><small>{l.created_at}</small></span>
                 <span className="r"><b className={l.amount < 0 ? 'bad' : l.type === 'principal_outstanding' ? 'muted' : 'good'}>{l.amount < 0 ? '−' : l.type === 'principal_outstanding' ? '' : '+'}{money(Math.abs(l.amount))}</b>{l.balance_after != null && <small>Balance {money(l.balance_after)}</small>}</span>
               </li>
